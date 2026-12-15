@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="./styles.css">
   <script src="./missions.js" defer></script>
   <script src="./desktop.js" defer></script>
+  <script src="./onboarding.js" defer></script>
   <script src="./dashboard.js" defer></script>
 </head>
 <body>
@@ -16,16 +17,20 @@
     <div class="brand"><span class="mark" aria-hidden="true">◈</span><span>Project OS</span></div>
     <nav aria-label="Dashboard">
       <a href="#overview" aria-current="page">Overview</a>
-      <a href="#missions">Missions</a>
       <a href="#tasks">Tasks</a>
-      <a href="#queue">Queue</a>
-      <a href="#automation">Automation</a>
-      <a href="#activity">Agent activity</a>
-      <a href="#desktop">Desktop sync</a>
-      <a href="#blockers">Blockers</a>
-      <a href="#recovery">Recovery</a>
-      <a href="#evidence">Evidence</a>
-      <a href="#budgets">Budgets</a>
+      <a href="#settings">Settings</a>
+      <button id="tools-toggle" type="button" aria-expanded="false" aria-controls="project-tools" hidden>Project tools</button>
+      <div id="project-tools">
+        <a href="#missions">Missions</a>
+        <a href="#queue">Queue</a>
+        <a href="#automation">Automation</a>
+        <a href="#activity">Agent activity</a>
+        <a href="#desktop">Desktop sync</a>
+        <a href="#blockers">Blockers</a>
+        <a href="#recovery">Recovery</a>
+        <a href="#evidence">Evidence</a>
+        <a href="#budgets">Budgets</a>
+      </div>
     </nav>
     <p class="sidebar-note"><span aria-hidden="true"></span> Local workspace</p>
   </aside>
@@ -63,6 +68,7 @@
         </header>
         <div id="task-list"></div>
       </section>
+      <section id="onboarding" aria-label="Workspace settings" hidden></section>
       <section id="secondary" aria-label="Project records"></section>
     </div>
   </main>

@@ -30,3 +30,5 @@ For v0.3 projects, see [federated monitoring and opt-in automation](references/v
 For v0.4, use [mission intake and continuous background sync](references/v4-workflow.md) to compile one founder instruction, supervise approved work, and verify the source during service startup or upgrade.
 
 For v0.5, use the [host telemetry workflow](references/v5-workflow.md) to verify scheduled persisted activity and native Desktop continuity separately, including restart and rollback of the user monitor.
+
+For a workspace created by ZIP setup, read its `PROJECT-OS.md` for the installed launcher and saved plan preferences.

@@ -16,14 +16,21 @@ Use it when a project needs to survive a restart, pass between workers, or show 
 
 ## Get started
 
-You need Python 3.10 or newer. Git is used for local release attestation. Clone or download this repository and run the executable launcher from the checkout root. The local CLI and dashboard run without extra Python packages.
+Give your coding agent the unopened Project OS ZIP and paste:
+
+> Set up Project OS from this ZIP for my project.
+
+If your agent cannot access ZIP files, extract the archive and open the extracted folder in the agent.
+
+The agent will ask where your project lives, which coding tools you use, and which worker you prefer if you have one. Setup installs the toolkit separately from your workspace and opens a local Web UI. Installation needs Python 3.10 or newer on macOS or Linux. You can use the dashboard without a model account.
+
+For terminal setup, run the following from the extracted folder with the path to your project.
 
 ```sh
-./project-os --version
-./project-os --help
+python3 setup.py --workspace "/absolute/project folder" --plans none
 ```
 
-The [quickstart](docs/quickstart.md) creates a disposable workspace, completes a small task with recorded evidence, and opens the dashboard. It uses a local file as the task output and needs no model, API key, or Codex session.
+[Start here](START-HERE.md) · [Install, reopen, and update](docs/onboarding.md) · [CLI quickstart](docs/quickstart.md)
 
 ## v0.5 development preview
 

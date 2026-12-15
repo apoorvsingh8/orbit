@@ -2,6 +2,7 @@
 
 const pages = {
   overview: ["Overview", "Track readiness, current work, and verified evidence."],
+  settings: ["Settings", "Review coding plans and local tool detection."],
   missions: ["Missions", "Review approved scope, task dependencies, checks, and outcomes."],
   tasks: ["Tasks", "Inspect assignments, dependencies, and task evidence."],
   queue: ["Queue", "Inspect pending requests, dispatch status, and blocked reasons."],
@@ -610,21 +611,40 @@ function missionRouteId() {
 
 function render() {
   const [page] = route();
-  const [title, description] = pages[page];
+  const emptyProject = snapshot && [snapshot.tasks, snapshot.missions, snapshot.queue, snapshot.releases]
+    .every((rows) => list(rows).length === 0) && list(automationPlans()).length === 0;
+  const starter = page === "overview" && emptyProject;
+  const simple = page === "settings" || (page === "overview" && (!snapshot || starter));
+  const [title, description] = starter
+    ? ["Your workspace is ready", "Start with a task or review your coding plans."]
+    : pages[page];
+  const tools = byId("tools-toggle");
+  tools.hidden = !simple;
+  byId("project-tools").hidden = simple && tools.getAttribute("aria-expanded") !== "true";
   byId("page-title").textContent = title;
   byId("page-description").textContent = description;
   for (const link of document.querySelectorAll("nav a")) {
     if (link.hash === `#${page}`) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
-  byId("metrics").hidden = page !== "overview" || !snapshot;
-  byId("task-panel").hidden = !["overview", "tasks"].includes(page) || !snapshot;
+  byId("metrics").hidden = page !== "overview" || !snapshot || Boolean(starter);
+  byId("task-panel").hidden = !["overview", "tasks"].includes(page) || !snapshot || Boolean(starter);
   const secondary = byId("secondary");
   secondary.replaceChildren();
-  servicePanel();
-  hostSyncPanel();
+  if (simple) {
+    byId("service-status").hidden = true;
+    byId("host-sync").hidden = true;
+  } else {
+    servicePanel();
+    hostSyncPanel();
+  }
+  renderOnboarding(page);
   if (!snapshot) return;
   byId("workspace").textContent = text(snapshot.project?.id, "Workspace");
+  if (starter) {
+    secondary.append(starterOverview());
+    return;
+  }
   const tasks = list(snapshot.tasks);
   const streams = list(snapshot.workstreams);
   const releases = list(snapshot.releases);
@@ -687,6 +707,7 @@ function switchProject(event) {
   const id = event.target.value;
   if (id === selectedProject) return;
   selectedProject = id;
+  resetOnboarding();
   pending?.abort();
   pending = null;
   snapshot = null;
@@ -740,6 +761,7 @@ async function refresh() {
     }
     byId("error").hidden = true;
     byId("connection").textContent = `Read ${at(data.observed_at)}`;
+    loadOnboarding();
     render();
     scheduleObservationExpiry();
   } catch (error) {
@@ -776,8 +798,15 @@ byId("status-filter").addEventListener("change", renderTasks);
 byId("refresh").addEventListener("click", () => {
   refresh();
   readProjectDirectory();
+  loadOnboarding({reload: true, preserveDraft: true});
 });
 byId("project-select").addEventListener("change", switchProject);
+byId("tools-toggle").addEventListener("click", (event) => {
+  const toggle = event.currentTarget;
+  const open = toggle.getAttribute("aria-expanded") !== "true";
+  toggle.setAttribute("aria-expanded", String(open));
+  byId("project-tools").hidden = !open;
+});
 byId("detail").addEventListener("close", () => {
   detail = null;
   if (detailTrigger?.isConnected) detailTrigger.focus();

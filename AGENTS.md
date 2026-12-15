@@ -1,5 +1,7 @@
 # Working on Project OS
 
+For ZIP setup or a first install, begin with [START-HERE.md](START-HERE.md) and use the project folder the user selects.
+
 Read [CONTEXT.md](CONTEXT.md) for the code layout and test entry points. Keep the checkout usable with Python 3.10 or later and the standard library.
 
 Use disposable workspaces and synthetic IDs, prompts, and provider receipts for tests. Keep local workspace state, host observations, credentials and private outputs out of repository commits. The regular test suite runs without an installed Codex CLI, a remote repository, or a background service. Tests that need an external process or a persistent monitor must use explicit opt-in and an isolated fixture.

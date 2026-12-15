@@ -1,4 +1,4 @@
-"""Serve read-only Project OS state on loopback."""
+"""Serve Project OS state and opt-in workspace preferences on loopback."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -9,6 +9,7 @@ from urllib.parse import unquote, urlsplit
 
 from .coordination import observations
 from .model import monitor, utc_now
+from .settings_api import PATH as SETTINGS_PATH, SettingsAPI, SettingsError, loopback_origin
 from .store import Store, encode
 from .projects import ProjectRegistry, public as project_directory
 from .host_runtime import summary as host_summary
@@ -71,8 +72,10 @@ def status(root, *, federation=True):
             "host_sync": host, **snapshot(root, observed)}
 
 
-def serve(root, port):
+def create_server(root, port, *, settings_writes=False):
+    root = Path(root).resolve(strict=True)
     assets = (TOOLKIT / "workstreams/OS01/dashboard").resolve()
+    settings = SettingsAPI(root, writable=settings_writes)
 
     class Handler(BaseHTTPRequestHandler):
         def send(self, code, payload, content_type):
@@ -87,8 +90,38 @@ def serve(root, port):
             self.end_headers()
             self.wfile.write(payload)
 
+        def send_json(self, code, value):
+            self.send(code, encode(value).encode("utf-8"), "application/json; charset=utf-8")
+
+        def dashboard_origin(self):
+            return loopback_origin(self.headers, self.server.server_port)
+
+        def do_PUT(self):
+            try:
+                origin = self.dashboard_origin()
+                if self.requestline.split()[1] != SETTINGS_PATH:
+                    raise SettingsError(404, "Dashboard endpoint unavailable")
+                self.connection.settimeout(5)
+                self.send_json(200, settings.write(self.headers, self.rfile, origin))
+            except SettingsError as error:
+                self.send_json(error.status, {"error": str(error)})
+
         def do_GET(self):
-            path = unquote(urlsplit(self.path).path)
+            try:
+                origin = self.dashboard_origin()
+                parsed = urlsplit(self.path)
+                path = unquote(parsed.path)
+                if path == SETTINGS_PATH:
+                    if self.requestline.split()[1] != SETTINGS_PATH:
+                        raise SettingsError(404, "Dashboard endpoint unavailable")
+                    self.send_json(200, settings.read(self.headers, origin))
+                    return
+            except SettingsError as error:
+                self.send_json(error.status, {"error": str(error)})
+                return
+            except ValueError:
+                self.send_json(400, {"error": "Invalid dashboard request"})
+                return
             addressed = re.fullmatch(r"/api/v1/projects/([A-Za-z0-9][A-Za-z0-9_.-]{0,79})/status", path)
             if addressed:
                 try:
@@ -117,8 +150,15 @@ def serve(root, port):
             mime = mimetypes.guess_type(resource.name)[0] or "application/octet-stream"
             self.send(200, resource.read_bytes(), mime)
 
-    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
-        print(f"http://127.0.0.1:{server.server_port}", flush=True)
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+
+
+def serve(root, port, *, settings_writes=False, on_ready=None):
+    with create_server(root, port, settings_writes=settings_writes) as server:
+        url = f"http://127.0.0.1:{server.server_port}"
+        print(url, flush=True)
+        if on_ready is not None:
+            on_ready(url)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

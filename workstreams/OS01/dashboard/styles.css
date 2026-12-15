@@ -161,3 +161,57 @@ code { font-size: .83rem; overflow-wrap: anywhere; }
 .desktop-fields dd { margin: 0; overflow-wrap: anywhere; }
 #host-sync a { width: fit-content; }
 .desktop-fields > .service-reading { margin-bottom: 12px; }
+
+#project-tools { display: contents; }
+#tools-toggle {
+  width: fit-content;
+  background: transparent;
+  border-color: transparent;
+  color: #c9d6ef;
+  padding: 10px 13px;
+  text-align: left;
+}
+#tools-toggle:hover, #tools-toggle[aria-expanded="true"] { background: #283f68; color: white; }
+.settings-grid, .starter-grid { display: grid; grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); gap: 18px; align-items: start; max-width: 980px; }
+.settings-form, .settings-empty, .starter-primary, .starter-preferences { padding: 22px; }
+.settings-empty { max-width: 580px; }
+.settings-empty button { margin-top: 12px; }
+.plan-fieldset { border: 0; margin: 0 0 18px; padding: 0; min-width: 0; }
+.plan-fieldset legend { padding: 0; font-size: 1.23rem; font-weight: 700; }
+.plan-fieldset > p { margin-top: 4px; }
+.plan-choices { display: grid; gap: 7px; margin-top: 12px; }
+.plan-option {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 11px;
+  cursor: pointer;
+}
+.plan-option:has(input:checked) { border-color: #8fa6da; background: #f0f4fb; }
+.plan-option:has(input:disabled) { cursor: default; }
+.plan-option input { width: 17px; height: 17px; min-height: 0; padding: 0; margin: 2px 0 0; accent-color: var(--accent); }
+.plan-preferred { display: grid; gap: 6px; font-weight: 650; margin-bottom: 10px; }
+.plan-preferred select { font-weight: 400; }
+.settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 14px; }
+.primary-button { background: var(--accent); color: #fff; border-color: var(--accent); }
+.primary-button:hover { background: #193b9a; border-color: #193b9a; }
+.settings-feedback:not(:empty) { margin-top: 7px; }
+.plan-next-body { display: grid; gap: 13px; padding: 15px 19px; }
+.plan-next-item { display: grid; gap: 5px; }
+.plan-discovery { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; color: var(--muted); }
+.starter-primary h2, .starter-preferences h2 { margin-bottom: 8px; }
+.starter-preferences > a { display: inline-block; margin-top: 10px; }
+
+@media (max-width: 850px) {
+  .settings-grid, .starter-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+@media (max-width: 670px) {
+  #tools-toggle { padding: 8px; font-size: .87rem; }
+  .settings-form, .settings-empty, .starter-primary, .starter-preferences { padding: 16px; }
+}
+.plan-setup-request { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 11px; margin-top: 3px; }
+.plan-setup-request button { margin-top: 3px; }
+.settings-actions .copy-request { align-self: start; }
