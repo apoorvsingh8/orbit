@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "stages": [
+    {"id": "01_frame", "inputs": ["brief.md"], "output": "plan.md"},
+    {"id": "02_deliver", "inputs": ["../01_frame/output/plan.md"], "output": "delivery.md"},
+    {"id": "03_verify", "inputs": ["../01_frame/output/plan.md", "../02_deliver/output/delivery.md"], "output": "handoff.md"}
+  ]
+}

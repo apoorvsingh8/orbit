@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Project OS</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./missions.js" defer></script>
+  <script src="./desktop.js" defer></script>
+  <script src="./dashboard.js" defer></script>
+</head>
+<body>
+  <a href="#main" class="skip">Skip to content</a>
+  <aside class="sidebar">
+    <div class="brand"><span class="mark" aria-hidden="true">◈</span><span>Project OS</span></div>
+    <nav aria-label="Dashboard">
+      <a href="#overview" aria-current="page">Overview</a>
+      <a href="#missions">Missions</a>
+      <a href="#tasks">Tasks</a>
+      <a href="#queue">Queue</a>
+      <a href="#automation">Automation</a>
+      <a href="#activity">Agent activity</a>
+      <a href="#desktop">Desktop sync</a>
+      <a href="#blockers">Blockers</a>
+      <a href="#recovery">Recovery</a>
+      <a href="#evidence">Evidence</a>
+      <a href="#budgets">Budgets</a>
+    </nav>
+    <p class="sidebar-note"><span aria-hidden="true"></span> Local workspace</p>
+  </aside>
+  <main id="main">
+    <header class="topbar">
+      <div class="workspace-control">
+        <label id="project-control" class="project-control" hidden>Project
+          <select id="project-select"><option value="">Host workspace</option></select>
+        </label>
+        <span class="workspace" id="workspace">Workspace</span>
+      </div>
+      <div class="top-actions"><span id="connection" role="status">Connecting…</span><button id="refresh" type="button">Refresh</button></div>
+    </header>
+    <div class="content">
+      <p id="error" class="notice" role="alert" hidden></p>
+      <section class="page-heading" aria-labelledby="page-title">
+        <h1 id="page-title" tabindex="-1">Overview</h1>
+        <p id="page-description">Track readiness, current work, and verified evidence.</p>
+      </section>
+      <section id="service-status" aria-label="Service heartbeat" hidden></section>
+      <section id="host-sync" aria-label="Codex host sync" hidden></section>
+      <section class="metrics" id="metrics" aria-label="Project summary" hidden></section>
+      <section id="task-panel" class="panel" aria-labelledby="task-title" hidden>
+        <header class="panel-heading">
+          <div><h2 id="task-title">Tasks</h2><p id="task-count" aria-live="polite"></p></div>
+          <div class="filters">
+            <label>Search tasks<input id="search" type="search" placeholder="Title, ID, or agent"></label>
+            <label>Status<select id="status-filter">
+              <option value="all">All statuses</option><option value="ready">Ready</option>
+              <option value="assigned">Assigned</option><option value="stale">Stale heartbeat</option>
+              <option value="blocked">Waiting on dependencies</option><option value="completed">Completed</option>
+              <option value="pending">Pending</option>
+            </select></label>
+          </div>
+        </header>
+        <div id="task-list"></div>
+      </section>
+      <section id="secondary" aria-label="Project records"></section>
+    </div>
+  </main>
+  <dialog id="detail" aria-labelledby="detail-title">
+    <div class="dialog-header">
+      <h2 id="detail-title"></h2>
+      <form method="dialog"><button autofocus type="submit" aria-label="Close details">Close</button></form>
+    </div>
+    <div id="detail-body"></div>
+  </dialog>
+</body>
+</html>

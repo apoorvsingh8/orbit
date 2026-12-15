@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "requirements": [
+    {"id": "REQ-1", "statement": "A project operator can restore a saved configuration."}
+  ],
+  "acceptance": [
+    {"id": "AC-1", "requirement_id": "REQ-1", "statement": "A saved configuration can be read by the restore command."},
+    {"id": "AC-2", "requirement_id": "REQ-1", "statement": "The restore command reproduces the saved configuration in a blank workspace."}
+  ],
+  "tasks": [
+    {"id": "backup", "title": "Write the configuration snapshot", "status": "completed", "dependencies": [], "acceptance_ids": ["AC-1"]},
+    {"id": "restore", "title": "Implement restore and compare the restored configuration", "status": "pending", "dependencies": ["backup"], "acceptance_ids": ["AC-2"]}
+  ],
+  "evidence": [
+    {"id": "EV-1", "task_id": "backup", "acceptance_id": "AC-1", "outcome": "pass", "verified": true, "ref": "workstreams/OS03/example-config.json", "observed_at": "2026-12-15T18:00:00Z"}
+  ]
+}

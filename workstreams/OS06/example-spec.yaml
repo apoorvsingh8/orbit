@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "run_id": "example-run",
+  "stale_after_seconds": 60,
+  "deadline": "2026-01-01T01:00:00Z",
+  "items": [
+    {
+      "id": "gap-01",
+      "criterion": "The offline acceptance fixture passes.",
+      "max_attempts": 2,
+      "retry_delay_seconds": 10,
+      "replay_safe": true
+    }
+  ]
+}

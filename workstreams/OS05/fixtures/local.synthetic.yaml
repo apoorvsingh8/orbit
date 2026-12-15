@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "project_id": "demo-project",
+  "records": [
+    {
+      "id": "LOCAL-1",
+      "kind": "decision",
+      "key": "format",
+      "scope": {
+        "workstream_id": "OS05"
+      },
+      "status": "active",
+      "authority": "founder",
+      "visibility": "local",
+      "at": "2026-12-15T10:20:00Z",
+      "value": "synthetic local value",
+      "rationale": "Synthetic fixture record.",
+      "evidence": [
+        {
+          "path": "docs/approved-example.md",
+          "kind": "observed"
+        }
+      ],
+      "affected_paths": [
+        "docs/workflow.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "LOCAL-2",
+      "kind": "knowledge",
+      "key": "local-example",
+      "scope": {},
+      "status": "active",
+      "authority": "operator",
+      "visibility": "local",
+      "at": "2026-12-15T10:00:00Z",
+      "value": "synthetic local detail",
+      "rationale": "Synthetic fixture record.",
+      "evidence": [
+        {
+          "path": "synthetic/local-provenance.md",
+          "kind": "observed"
+        }
+      ],
+      "affected_paths": [
+        "docs/workflow.md"
+      ],
+      "supersedes": []
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+__pycache__/
+*.py[cod]
+.venv/
+.scratch/
+.DS_Store
+
+# Workspaces, host observations, receipts and local configuration
+.project-os/
+registry/observations.local.yaml
+registry/.observations-*
+*.local.json
+*.local.yaml
+*.local.yml
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+.env
+.env.*

@@ -1,0 +1,242 @@
+{
+  "schema_version": 1,
+  "project_id": "demo-project",
+  "records": [
+    {
+      "id": "K-1",
+      "kind": "knowledge",
+      "key": "data-source",
+      "scope": {},
+      "status": "active",
+      "authority": "operator",
+      "visibility": "project",
+      "at": "2026-12-15T10:00:00Z",
+      "value": "Synthetic inputs only",
+      "rationale": "Synthetic fixture record.",
+      "evidence": [
+        {
+          "path": "docs/approved-example.md",
+          "kind": "observed"
+        }
+      ],
+      "affected_paths": [
+        "docs/workflow.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "P-1",
+      "kind": "preference",
+      "key": "format",
+      "scope": {},
+      "status": "active",
+      "authority": "operator",
+      "visibility": "project",
+      "at": "2026-12-15T10:00:00Z",
+      "value": "Markdown",
+      "rationale": "Synthetic fixture record.",
+      "evidence": [
+        {
+          "path": "docs/approved-example.md",
+          "kind": "observed"
+        }
+      ],
+      "affected_paths": [
+        "docs/workflow.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "P-2",
+      "kind": "preference",
+      "key": "format",
+      "scope": {
+        "workstream_id": "OS05"
+      },
+      "status": "active",
+      "authority": "operator",
+      "visibility": "project",
+      "at": "2026-12-15T10:00:00Z",
+      "value": "YAML",
+      "rationale": "Synthetic fixture record.",
+      "evidence": [
+        {
+          "path": "docs/approved-example.md",
+          "kind": "observed"
+        }
+      ],
+      "affected_paths": [
+        "docs/workflow.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "P-3",
+      "kind": "preference",
+      "key": "format",
+      "scope": {
+        "workstream_id": "OS05",
+        "task_id": "DEMO-1"
+      },
+      "status": "active",
+      "authority": "operator",
+      "visibility": "project",
+      "at": "2026-12-15T10:00:00Z",
+      "value": "JSON",
+      "rationale": "Synthetic fixture record.",
+      "evidence": [
+        {
+          "path": "docs/approved-example.md",
+          "kind": "observed"
+        }
+      ],
+      "affected_paths": [
+        "docs/workflow.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "P-4",
+      "kind": "preference",
+      "key": "verbosity",
+      "scope": {
+        "workstream_id": "OS05",
+        "task_id": "DEMO-1"
+      },
+      "status": "active",
+      "authority": "operator",
+      "visibility": "project",
+      "at": "2026-12-15T10:00:00Z",
+      "value": "brief",
+      "rationale": "Synthetic fixture record.",
+      "evidence": [
+        {
+          "path": "docs/approved-example.md",
+          "kind": "observed"
+        }
+      ],
+      "affected_paths": [
+        "docs/workflow.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "D-3",
+      "kind": "decision",
+      "key": "format",
+      "scope": {
+        "workstream_id": "OS05"
+      },
+      "status": "proposed",
+      "authority": "operator",
+      "visibility": "project",
+      "at": "2026-12-15T10:00:00Z",
+      "value": "CSV",
+      "rationale": "Synthetic fixture record.",
+      "evidence": [
+        {
+          "path": "docs/approved-example.md",
+          "kind": "observed"
+        }
+      ],
+      "affected_paths": [
+        "docs/workflow.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "K-2",
+      "kind": "knowledge",
+      "key": "naming",
+      "scope": {},
+      "status": "active",
+      "authority": "operator",
+      "visibility": "project",
+      "at": "2026-12-15T10:00:00Z",
+      "value": "singular",
+      "rationale": "Synthetic fixture record.",
+      "evidence": [
+        {
+          "path": "docs/approved-example.md",
+          "kind": "observed"
+        }
+      ],
+      "affected_paths": [
+        "docs/workflow.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "K-3",
+      "kind": "knowledge",
+      "key": "naming",
+      "scope": {},
+      "status": "active",
+      "authority": "operator",
+      "visibility": "project",
+      "at": "2026-12-15T10:00:00Z",
+      "value": "plural",
+      "rationale": "Synthetic fixture record.",
+      "evidence": [
+        {
+          "path": "docs/approved-example.md",
+          "kind": "observed"
+        }
+      ],
+      "affected_paths": [
+        "docs/workflow.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "D-1",
+      "kind": "decision",
+      "key": "format",
+      "scope": {
+        "workstream_id": "OS05"
+      },
+      "status": "active",
+      "authority": "founder",
+      "visibility": "project",
+      "at": "2026-12-15T10:00:00Z",
+      "value": "Markdown",
+      "rationale": "Synthetic fixture record.",
+      "evidence": [
+        {
+          "path": "docs/approved-example.md",
+          "kind": "observed"
+        }
+      ],
+      "affected_paths": [
+        "docs/workflow.md"
+      ],
+      "supersedes": []
+    },
+    {
+      "id": "D-2",
+      "kind": "decision",
+      "key": "format",
+      "scope": {
+        "workstream_id": "OS05"
+      },
+      "status": "active",
+      "authority": "founder",
+      "visibility": "project",
+      "at": "2026-12-15T10:10:00Z",
+      "value": "YAML",
+      "rationale": "Synthetic fixture record.",
+      "evidence": [
+        {
+          "path": "docs/approved-example.md",
+          "kind": "observed"
+        }
+      ],
+      "affected_paths": [
+        "docs/schema.md"
+      ],
+      "supersedes": [
+        "D-1"
+      ]
+    }
+  ]
+}

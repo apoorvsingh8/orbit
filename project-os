@@ -1,0 +1,5 @@
+#!/usr/bin/env python3
+"""Project OS checkout launcher."""
+from project_os.__main__ import main
+
+raise SystemExit(main())

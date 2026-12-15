@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "provider": "codex-subscription",
+  "model": "offline-example",
+  "agent": "report-worker",
+  "capabilities": [
+    "reporting"
+  ],
+  "timeout_seconds": 10,
+  "estimate": {
+    "cost_microusd": 0,
+    "tokens": 100,
+    "wall_seconds": 10,
+    "slots": 1
+  },
+  "max_repairs": 1,
+  "deliverables": [
+    {
+      "id": "counts",
+      "artifact": "reports/counts.json",
+      "instruction": "Count inventory items marked repair and return the source label and count.",
+      "acceptance": {
+        "type": "json",
+        "required": {
+          "needs_repair": "integer",
+          "source": "string"
+        },
+        "outcome": {
+          "field": "needs_repair",
+          "equals": 2
+        }
+      }
+    },
+    {
+      "id": "brief",
+      "artifact": "reports/brief.md",
+      "dependencies": [
+        "counts"
+      ],
+      "instruction": "Use the verified counts to write the Workshop inventory heading and a one-sentence repair summary.",
+      "acceptance": {
+        "type": "sha256",
+        "expected": "a9055162dfff51dca89d1d04f43dda1a0ba431454898fde4316a3c2f81b2a4ef"
+      }
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "project_id": "demo-project",
+  "scope": {
+    "workstream_id": "OS05",
+    "task_id": "DEMO-1"
+  },
+  "at": "2026-12-15T10:15:00Z",
+  "completed": [
+    "Read the sample evidence."
+  ],
+  "next_steps": [
+    "Update the workflow after reviewing the format decision."
+  ],
+  "blocked": [],
+  "artifacts": [
+    "docs/workflow.md"
+  ]
+}

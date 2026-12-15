@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "models": [
+    {
+      "id": "codex-session",
+      "adapter_id": "codex",
+      "model_class": "standard",
+      "capabilities": ["reasoning"],
+      "estimate": {
+        "cost_microusd": 0,
+        "tokens": 20000,
+        "wall_seconds": 600,
+        "slots": 1
+      }
+    }
+  ]
+}
