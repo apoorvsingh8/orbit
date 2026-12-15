@@ -60,10 +60,10 @@ class ServiceTests(unittest.TestCase):
         assignment = store.transact(lambda _: ("task.assigned", {"task": "review", "agent": "worker"}))[0]
         self.claim = assignment["tasks"]["review"]["assignment"]["claim"]
 
-    def queue(self, provider="ollama"):
-        spec = {"schema_version": 1, "id": "queued", "task": "review", "claim": self.claim,
+    def queue(self, provider="ollama", model="example:1", task="review"):
+        spec = {"schema_version": 1, "id": "queued", "task": task, "claim": self.claim,
                 "instruction": "Read the fictional fixture.", "provider": provider,
-                "model": "example:1", "timeout_seconds": 5, "estimate": ESTIMATE}
+                "model": model, "timeout_seconds": 5, "estimate": ESTIMATE}
         path = self.root / "spec.json"
         path.write_text(json.dumps(spec))
         row = service.manage(self.root, SimpleNamespace(action="add", file=str(path)))
@@ -71,9 +71,10 @@ class ServiceTests(unittest.TestCase):
             action="approve", id="queued", digest=row["digest"], expires=expires(),
         ))
 
-    def config(self, tokens, subscription=False):
+    def config(self, tokens, subscription=False, claude_credits_disabled=False):
         replace(self.journal.path / "config.json", {"schema_version": 1,
-                "limits": {**ESTIMATE, "tokens": tokens}, "allow_subscription": subscription})
+                "limits": {**ESTIMATE, "tokens": tokens}, "allow_subscription": subscription,
+                "claude_usage_credits_disabled": claude_credits_disabled})
 
     def tick(self, mode, adapter):
         return service.tick(self.journal, mode, 15, adapter)
@@ -102,6 +103,82 @@ class ServiceTests(unittest.TestCase):
             service.manage(self.root, SimpleNamespace(action="result", id="queued"))
         self.tick("execute", adapter)
         self.assertEqual(adapter.calls, 1)
+
+    def test_claude_requires_opt_in_and_matching_provider_and_model(self):
+        from project_os.host_bridge import ProviderBridge
+
+        provider, model = "claude-subscription", "claude-sonnet-4-6"
+        store = self.journal.store
+        store.transact(lambda _: ("agent.registered", {"id": "claude-worker", "capabilities": [],
+                                                       "provider": "claude"}))
+        store.transact(lambda _: ("task.added", {"id": "claude-review", "title": "Claude fixture",
+                                                "dependencies": [], "capabilities": [], "scopes": []}))
+        assigned, _ = store.transact(lambda _: ("task.assigned", {"task": "claude-review", "agent": "claude-worker"}))
+        self.claim = assigned["tasks"]["claude-review"]["assignment"]["claim"]
+        self.queue(provider, model, task="claude-review")
+        self.config(50)
+        bridge = ProviderBridge()
+        with patch("project_os.host_bridge.backend_for") as select:
+            self.assertEqual(self.tick("monitor", bridge)["queue"][0]["status"], "approved")
+            self.assertEqual(self.tick("execute", bridge)["service"]["execution_reason"], "subscription_disabled")
+            self.config(50, subscription=True)
+            self.assertEqual(self.tick("execute", bridge)["service"]["execution_reason"],
+                             "claude_usage_credits_unverified")
+            select.assert_not_called()
+
+        self.config(50, subscription=True, claude_credits_disabled=True)
+        adapter = FixtureAdapter(self.journal, "completed")
+        for backend in (("codex-subscription", model), (provider, "claude-opus-4-6")):
+            with self.subTest(backend=backend), patch.object(adapter, "probe", return_value=backend):
+                result = self.tick("execute", adapter)
+                self.assertEqual(result["queue"][0]["status"], "approved")
+                self.assertEqual(adapter.calls, 0)
+
+        def run(workspace, request, *, run_id, authorized, usage_credits_disabled):
+            self.assertEqual((workspace, request["provider"], request["model"]), (self.root, provider, model))
+            self.assertTrue(authorized)
+            self.assertTrue(usage_credits_disabled)
+            receipt = adapter.execute(workspace, request, run_id)
+            return {"status": "completed", "run_id": run_id, "reason": "turn_completed",
+                    "duration_seconds": 1, "usage": {"tokens": 9}, "result": receipt["result"],
+                    "stderr": "private fixture diagnostic"}
+
+        with patch("project_os.host_bridge.backend_for") as select:
+            select.return_value.probe.return_value = {"available": True}
+            select.return_value.run.side_effect = run
+            result = self.tick("execute", bridge)
+            select.return_value.probe.assert_called_once_with(provider, model, usage_credits_disabled=True)
+            self.assertTrue(all(call.args == (provider,) for call in select.call_args_list))
+        self.assertEqual(result["queue"][0]["status"], "completed")
+        self.assertEqual(result["queue"][0]["usage_basis"], "measured")
+        self.assertNotIn("private fixture diagnostic", json.dumps(result))
+        self.assertEqual(result["budgets"][1]["used"], 9)
+        self.assertEqual(self.tick("execute", adapter)["queue"][0]["status"], "completed")
+        self.assertEqual(adapter.calls, 1)
+
+    def test_claude_queue_rejects_observer_label_before_probe_and_reservation(self):
+        from project_os.host_bridge import ProviderBridge
+        from workstreams.OS07.ledger import LedgerRejected
+
+        store = self.journal.store
+        store.transact(lambda _: ("agent.registered", {"id": "observer", "capabilities": [],
+                                                       "provider": "claude-subscription", "session_ref": "fixture"}))
+        store.transact(lambda _: ("task.added", {"id": "observed", "title": "Observer fixture",
+                                                "dependencies": [], "capabilities": [], "scopes": []}))
+        assigned, _ = store.transact(lambda _: ("task.assigned", {"task": "observed", "agent": "observer"}))
+        self.claim = assigned["tasks"]["observed"]["assignment"]["claim"]
+        backend = ("claude-subscription", "claude-sonnet-4-6")
+        self.queue(*backend, task="observed")
+        self.config(50, subscription=True, claude_credits_disabled=True)
+        with patch("project_os.host_bridge.backend_for") as select:
+            result = self.tick("execute", ProviderBridge())
+            select.assert_not_called()
+        self.assertEqual(result["service"]["execution_reason"], "claude_worker_binding_mismatch")
+        self.assertEqual(result["queue"][0]["status"], "approved")
+        with self.assertRaisesRegex(LedgerRejected, "claude_worker_binding_mismatch"):
+            self.journal.update(lambda items: service.reserve(
+                self.journal, assigned, items, "queued", backend, "blocked",
+            ))
 
     def test_interrupted_intent_and_manual_reconciliation(self):
         self.queue()

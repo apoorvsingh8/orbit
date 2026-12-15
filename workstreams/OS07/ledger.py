@@ -5,11 +5,13 @@ import hashlib
 import json
 import re
 
+from project_os.providers import CLAUDE_SUBSCRIPTION, EXECUTION_PROVIDERS, SUBSCRIPTION_PROVIDERS
+
 from .policy import Resources, _utc, resource_shortfalls
 
 
 ZERO = Resources(0, 0, 0, 0)
-PROVIDERS = frozenset({"ollama", "lmstudio"})
+PROVIDERS = EXECUTION_PROVIDERS
 MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,149}")
 SPEC_FIELDS = frozenset({
     "schema_version", "id", "task", "claim", "instruction", "provider",
@@ -31,6 +33,15 @@ def new_ledger() -> dict:
 
 def _id(value):
     return isinstance(value, str) and bool(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}", value))
+
+
+def worker_provider(provider: str) -> str:
+    """Return the registered agent provider required by a queue backend."""
+    if provider == CLAUDE_SUBSCRIPTION:
+        return "claude"
+    if isinstance(provider, str) and provider in PROVIDERS:
+        return "codex"
+    raise LedgerRejected("unsupported_worker_provider")
 
 
 def _model_name(value, provider):
@@ -156,9 +167,9 @@ def admit(
 
     estimate = _resources(spec["estimate"])
     provider = spec["provider"]
-    if provider == "codex-subscription" and allow_subscription is not True:
+    if provider in SUBSCRIPTION_PROVIDERS and allow_subscription is not True:
         raise LedgerRejected("subscription_disabled")
-    if (provider not in PROVIDERS and provider != "codex-subscription") or estimate.cost_microusd:
+    if provider not in PROVIDERS or estimate.cost_microusd:
         raise LedgerRejected("zero_cost_provider_required")
     if verified_backend != (provider, spec["model"]):
         raise LedgerRejected("backend_unverified")

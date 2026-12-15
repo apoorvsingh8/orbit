@@ -1,7 +1,8 @@
-"""Translate service requests to the Codex CLI workstream adapter."""
+"""Translate service requests and restrict provider diagnostics to safe fields."""
 
 from workstreams.OS04 import cli_adapter
 
+from .providers import CLAUDE_SUBSCRIPTION
 from .service_store import ServiceJournal
 
 REASONS = frozenset({
@@ -12,6 +13,9 @@ REASONS = frozenset({
     "invalid_provider_or_model", "codex_executable_missing", "codex_version_unrecognized",
     "chatgpt_login_unverified", "local_model_unverified", "capability_probe_failed",
     "isolated_subscription_unavailable",
+    "claude_executable_missing", "claude_isolation_unavailable", "claude_managed_configuration_present",
+    "claude_version_unrecognized", "claude_max_login_unverified", "claude_usage_credits_unverified",
+    "claude_model_mismatch", "claude_model_unverified",
 })
 
 
@@ -23,14 +27,28 @@ DIAGNOSTICS = frozenset({
 })
 
 
-class CodexBridge:
+def backend_for(provider):
+    if provider == CLAUDE_SUBSCRIPTION:
+        from workstreams.OS04 import claude_adapter
+
+        return claude_adapter
+    return cli_adapter
+
+
+class ProviderBridge:
     def probe(self, workspace, spec):
-        report = cli_adapter.probe(spec["provider"], spec["model"])
+        options = {}
+        if spec["provider"] == CLAUDE_SUBSCRIPTION:
+            options["usage_credits_disabled"] = ServiceJournal(workspace).config()["claude_usage_credits_disabled"]
+        report = backend_for(spec["provider"]).probe(spec["provider"], spec["model"], **options)
         return (spec["provider"], spec["model"]) if report["available"] is True else None
 
     def execute(self, workspace, spec, run_id):
         options = {}
-        if ServiceJournal(workspace).config()["isolate_subscription_home"]:
+        config = ServiceJournal(workspace).config()
+        if spec["provider"] == CLAUDE_SUBSCRIPTION:
+            options["usage_credits_disabled"] = config["claude_usage_credits_disabled"]
+        elif config["isolate_subscription_home"]:
             options["isolate_subscription_home"] = True
         if "_mission_artifact" in spec:
             from workstreams.OS04.mission_worker import execute
@@ -39,7 +57,7 @@ class CodexBridge:
             request = {key: value for key, value in spec.items() if key != "_mission_artifact"}
             report = execute(workspace, request, run_id=run_id, artifact=artifact, authorized=True, **options)
         else:
-            report = cli_adapter.run(workspace, spec, run_id=run_id, authorized=True, **options)
+            report = backend_for(spec["provider"]).run(workspace, spec, run_id=run_id, authorized=True, **options)
         outcome = {"completed": "completed", "blocked": "stopped"}.get(report["status"], "uncertain")
         reason = report.get("reason")
         result = {"run_id": report["run_id"], "outcome": outcome,
@@ -63,4 +81,5 @@ class CodexBridge:
         return result
 
 
-adapter = CodexBridge()
+CodexBridge = ProviderBridge
+adapter = ProviderBridge()

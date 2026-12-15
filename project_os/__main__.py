@@ -95,6 +95,7 @@ def parser():
     host = command.add_parser("host-sync").add_subparsers(dest="action", required=True)
     activity = host.add_parser("activity")
     activity.add_argument("--cached", action="store_true", help="Read the persisted activity projection")
+    host.add_parser("claude", help="Read project-local Claude Code hook observations")
     for name in ("targets", "status", "poll", "watch"):
         sub = host.add_parser(name)
         if name in {"poll", "watch"}:

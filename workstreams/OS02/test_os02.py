@@ -179,6 +179,111 @@ class IsolatedProject(unittest.TestCase):
         self.assertIn("references/monitor-service.md", upgrade["created"])
         self.assertTrue((installed / "references/monitor-service.md").is_file())
 
+    def test_claude_project_preview_adopt_and_repeat_install(self):
+        self.put("AGENTS.md", "# Existing project rules\n")
+        self.put("CLAUDE.md", "# Existing Claude instructions\n")
+        self.put(".claude/settings.json", '{"unrelated":true}\n')
+        self.put(".claude/skills/other/SKILL.md", "# Other skill\n")
+        core = subprocess.run(
+            [sys.executable, "-B", str(HERE.parents[1] / "project-os"), "--root", str(self.root),
+             "adopt", "claude-demo", "--scaffold"],
+            cwd=self.root, capture_output=True, text=True,
+        )
+        self.assertEqual(core.returncode, 0, core.stderr)
+        preview = self.cli(HERE / "install_skill.py", "--claude-project", self.root, "--dry-run")
+        self.assertEqual(preview.returncode, 0, preview.stderr)
+        proposed = json.loads(preview.stdout)
+        self.assertEqual(proposed["preserved"], ["CLAUDE.md"])
+        self.assertEqual(len(proposed["planned"]), 2)
+        self.assertFalse((self.root / install_skill.CLAUDE_SKILL).exists())
+
+        install = self.cli(HERE / "install_skill.py", "--claude-project", self.root)
+        self.assertEqual(install.returncode, 0, install.stderr)
+        self.assertEqual(json.loads(install.stdout)["created"], proposed["planned"])
+        self.assertEqual((self.root / "CLAUDE.md").read_text(), "# Existing Claude instructions\n")
+        self.assertEqual((self.root / ".claude/settings.json").read_text(), '{"unrelated":true}\n')
+        self.assertEqual((self.root / ".claude/skills/other/SKILL.md").read_text(), "# Other skill\n")
+        self.assertEqual((self.root / "AGENTS.md").read_text(), "# Existing project rules\n")
+        self.assertEqual(install_skill.install_claude_project(self.root)["created"], [])
+
+    def test_claude_project_fresh_install_and_foreign_skill(self):
+        self.root.mkdir()
+        report = install_skill.install_claude_project(self.root)
+        self.assertEqual(report["created"], list(install_skill.CLAUDE_FILES))
+        entry = self.root / install_skill.CLAUDE_SKILL / "SKILL.md"
+        playbook = entry.with_name("PLAYBOOK.md")
+        self.assertIn("name: project-orchestrator", entry.read_text())
+        self.assertIn("PLAYBOOK.md", entry.read_text())
+        self.assertIn("claude-subscription", playbook.read_text())
+        entry.write_text("# An existing skill\n")
+        playbook.unlink()
+        report = install_skill.install_claude_project(self.root)
+        self.assertEqual(report["preserved"], [f"{install_skill.CLAUDE_SKILL}/SKILL.md"])
+        self.assertEqual(report["skipped"], [f"{install_skill.CLAUDE_SKILL}/PLAYBOOK.md"])
+        self.assertFalse(playbook.exists())
+        self.assertEqual(entry.read_text(), "# An existing skill\n")
+
+    def test_claude_project_rejects_symlinks_and_case_collisions_before_writing(self):
+        self.root.mkdir()
+        outside = self.root.parent / "external-claude"
+        outside.mkdir()
+        folder = self.root / ".claude"
+        folder.symlink_to(outside, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "obstructed"):
+            install_skill.install_claude_project(self.root)
+        self.assertFalse((self.root / "CLAUDE.md").exists())
+        self.assertEqual(list(outside.iterdir()), [])
+        folder.unlink()
+        self.put("claude.md", "# Different spelling\n")
+        with self.assertRaisesRegex(ValueError, "case collision"):
+            install_skill.install_claude_project(self.root)
+        self.assertFalse(folder.exists())
+
+    def test_claude_install_refuses_user_settings_directories(self):
+        home = self.root
+        home.mkdir()
+        config = home / ".claude"
+        config.mkdir()
+        with patch.object(Path, "home", return_value=home):
+            for target in (home, config):
+                with self.assertRaisesRegex(ValueError, "outside user-wide"):
+                    install_skill.install_claude_project(target)
+        self.assertEqual(list(config.iterdir()), [])
+        self.assertFalse((home / "CLAUDE.md").exists())
+
+    @unittest.skipUnless(os.environ.get("PROJECT_OS_TEST_CLAUDE_DISCOVERY") == "1",
+                         "installed Claude Code discovery test is opt-in")
+    def test_claude_cli_discovers_local_skill_without_inference(self):
+        cli = shutil.which("claude")
+        self.assertIsNotNone(cli, "Claude Code is not on PATH")
+        self.root.mkdir()
+        config = self.root.parent / "claude-config"
+        config.mkdir()
+        install_skill.install_claude_project(self.root)
+        request = {"type": "control_request", "request_id": "local-skill-discovery",
+                   "request": {"subtype": "initialize", "hooks": {}}}
+        result = subprocess.run(
+            [cli, "--bare", "--print", "--verbose", "--input-format", "stream-json",
+             "--output-format", "stream-json", "--no-session-persistence",
+             "--setting-sources", "project", "--tools", "", "--strict-mcp-config",
+             "--mcp-config", '{"mcpServers":{}}', "--add-dir", str(self.root)],
+            cwd=self.root, text=True, input=json.dumps(request) + "\n", capture_output=True, timeout=15,
+            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                 "CLAUDE_CONFIG_DIR": str(config), "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+                 "DISABLE_AUTOUPDATER": "1"},
+        )
+        self.assertEqual(result.returncode, 0, "Claude Code initialization-only request failed")
+        commands = []
+        for line in result.stdout.splitlines():
+            try:
+                response = json.loads(line).get("response", {})
+            except (AttributeError, ValueError):
+                continue
+            if response.get("request_id") == request["request_id"]:
+                commands = response.get("response", {}).get("commands", [])
+        self.assertTrue(any(isinstance(command, dict) and command.get("name") == "project-orchestrator"
+                            for command in commands), "project-orchestrator not in the command inventory")
+
 
 if __name__ == "__main__":
     unittest.main()

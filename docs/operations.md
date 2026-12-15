@@ -1,6 +1,6 @@
 # Operating Project OS
 
-Project OS 0.5 runs from a checkout with Python 3.10 or newer. The core uses the Python standard library, including SQLite. Git is required when recording a release against a commit. The installed Codex CLI is required for the supported Codex execution and telemetry routes. Local model routes also need a compatible model server and the exact selected model. The foreground service targets Unix-style process supervision and filesystem permissions. The bundled per-user LaunchAgent manager requires macOS and a logged-in GUI session.
+Project OS 0.5 runs from a checkout with Python 3.10 or newer. The core uses the Python standard library, including SQLite. Git is required when recording a release against a commit. The installed Codex CLI is required for the supported Codex execution and telemetry routes. The Claude Code route requires its own installed CLI and an existing first-party Claude Max login. Local model routes need a compatible model server and the exact selected model. The foreground service targets Unix-style process supervision and filesystem permissions. The bundled per-user LaunchAgent manager requires macOS and a logged-in GUI session.
 
 ## Initialize a workspace
 
@@ -45,8 +45,9 @@ Put service settings in `.project-os/service/config.json` in the selected worksp
 | `stale_after_seconds` | Age threshold for stale task-assignment heartbeats in the service. |
 | `observation_max_age_seconds` | Maximum age for host observation freshness. |
 | `limits` | Exact four-field resource limit object. Values are nonnegative integers. `cost_microusd` is in millionths of a US dollar. Tokens, wall seconds, and slots control workspace admission and accounting. |
-| `allow_subscription` | Opt in to use an existing verified ChatGPT subscription for explicitly approved `codex-subscription` runs. The adapter can fail closed if the login or model route is unavailable. |
-| `isolate_subscription_home` | Request the adapter's isolated subscription home. Leave this off unless the selected adapter route and login setup support it. |
+| `allow_subscription` | Opt in to an explicitly approved `codex-subscription` or `claude-subscription` run. Each adapter checks its own allowed account route and exact model. See [Claude Code setup](claude-code.md) for Max requirements. |
+| `claude_usage_credits_disabled` | Confirm that the Claude account's Usage credits are disabled. Set this boolean only after verifying the account setting. The default is `false`, which blocks Claude dispatch before provider startup. |
+| `isolate_subscription_home` | Request the Codex adapter's isolated subscription home. Claude Code uses its own native login and dispatch isolation. |
 | `host_sync` | Optional runtime status poll through an existing supported app-server endpoint. Use an absolute `socket` where supplied and optionally an absolute `executable` for the proxy. `transport` accepts `proxy` or `unix_websocket`. Direct Unix socket transport requires a socket. The poll interval accepts 15–3600 seconds and the timeout accepts 1–10 seconds. Defaults are 60 and 8 seconds. |
 | `host_activity` | Optional persisted activity source. Set `transport` to `stdio`, supply the absolute Codex `executable`, and choose `interval_seconds` between 15 and 3600 and `timeout_seconds` between 1 and 30. Defaults are 30 and 10 seconds. |
 
@@ -113,19 +114,22 @@ Use `uninstall` to unload the job and remove its managed definitions. The projec
 
 ## Distinguish runtime status from persisted activity
 
+Claude Code hook observations appear in their own provider view. Set up only workspace-local hooks on authorized, registered interactive sessions. Dispatcher turns keep hooks disabled. See [Claude Code hook registration](claude-monitoring.md).
+
 | Signal | How to read it |
 | --- | --- |
 | Service heartbeat | `service status` reports the read model and last tick. A loaded launchd job can exist before the service has published a fresh tick. |
 | Desktop status and attention | `host-sync status` reports the source and age of actual Desktop observations. An unattended status or attention claim requires a supported endpoint that belongs to the existing Desktop runtime. |
 | A separate app server | Status from this server describes its own runtime. A persisted ID can appear there even when Desktop owns the active session. |
 | Persisted activity | `host-sync activity --cached` reads the activity projection. `observed_at` is the sample time and `updated_at` is the source's recorded activity time. Repeated reads can refresh the first timestamp while preserving the second. |
+| Claude Code hook observations | Read the event and receipt age for the registered session. A fresh event records a hook delivery. It does not establish Desktop runtime state, permission state beyond that event, or job completion. |
 | Source availability | A failed poll can leave the last sample intact. Freshness ages independently. A manual `host-sync activity` diagnostic does not establish unattended continuity. |
 
 Project OS 0.5 includes a persisted-activity preview. Treat native unattended Desktop sync as unverified unless you have independently established the endpoint identity and observed real unattended Desktop status and attention evidence. The manager supports `verify-host --expect-host-source codex_desktop --require-host-continuity` for a qualified source. The persisted-activity guard cannot satisfy that check.
 
 ## Approve work and recover safely
 
-For a bounded read-only review, create a task with no write scopes, assign an eligible agent, and copy its claim from `assign TASK AGENT`. A queue specification binds the project task and active claim to an exact instruction, provider, model, timeout, and estimate. Eligible providers include `ollama`, `lmstudio`, and `codex-subscription` when the selected adapter verifies the route. Estimates use the four resource fields above. A queue estimate has zero monetary cost, one slot, positive tokens, and enough wall seconds for the timeout. Configure sufficient resource limits in the workspace before dispatch.
+For a bounded read-only review, create a task with no write scopes, assign an eligible agent, and copy its claim from `assign TASK AGENT`. A queue specification binds the project task and active claim to an exact instruction, provider, model, timeout, and estimate. Eligible providers include `ollama`, `lmstudio`, `codex-subscription`, and `claude-subscription` when the selected adapter verifies the route. Estimates use the four resource fields above. A queue estimate has zero monetary cost, one slot, positive tokens, and enough wall seconds for the timeout. Configure sufficient resource limits in the workspace before dispatch.
 
 ```sh
 "$toolkit/project-os" --root "$workspace" queue add /absolute/path/to/review-spec.json

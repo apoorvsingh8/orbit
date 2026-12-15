@@ -172,16 +172,25 @@ class LedgerTests(unittest.TestCase):
             local_admission({}, queue_spec(), run_id="namespace/model:tag")
 
     def test_subscription_requires_opt_in_and_verified_non_metered_route(self):
-        spec = queue_spec() | {"provider": "codex-subscription"}
-        for permission in (False, 1, "true"):
-            with self.assertRaisesRegex(LedgerRejected, "subscription_disabled"):
-                local_admission({}, spec, allow_subscription=permission)
-        with self.assertRaisesRegex(LedgerRejected, "backend_unverified"):
-            local_admission({}, spec, allow_subscription=True)
-        ledger = local_admission(
-            {}, spec, allow_subscription=True, verified_backend=("codex-subscription", "local"),
-        )
-        self.assertEqual(list(ledger), [spec["id"]])
+        for provider, model in (("codex-subscription", "fixture"), ("claude-subscription", "claude-fixture-v1")):
+            with self.subTest(provider=provider):
+                spec = queue_spec() | {"provider": provider, "model": model}
+                backend = (provider, model)
+                for permission in (False, 1, "true"):
+                    with self.assertRaisesRegex(LedgerRejected, "subscription_disabled"):
+                        local_admission({}, spec, allow_subscription=permission, verified_backend=backend)
+                for mismatch in (("ollama", model), (provider, "other-model"), None):
+                    with self.assertRaisesRegex(LedgerRejected, "backend_unverified"):
+                        local_admission({}, spec, allow_subscription=True, verified_backend=mismatch)
+                with self.assertRaisesRegex(LedgerRejected, "zero_cost_provider_required"):
+                    paid = spec | {"estimate": spec["estimate"] | {"cost_microusd": 1}}
+                    local_admission({}, paid, allow_subscription=True, verified_backend=backend)
+                with self.assertRaisesRegex(LedgerRejected, "approval_digest_mismatch"):
+                    changed = spec | {"model": "changed-model"}
+                    local_admission({}, changed, allow_subscription=True,
+                                    approved_digest=spec_digest(spec), verified_backend=(provider, "changed-model"))
+                ledger = local_admission({}, spec, allow_subscription=True, verified_backend=backend)
+                self.assertEqual(list(ledger), [spec["id"]])
 
     def test_repeated_approval_run_id_and_unsettled_claim(self):
         spec = queue_spec()

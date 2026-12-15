@@ -8,7 +8,7 @@ import unicodedata
 
 from .ledger import (
     LedgerRejected, _id, _resources, admit, check_capacity, committed_totals,
-    ledger_from_queue, spec_digest,
+    ledger_from_queue, spec_digest, worker_provider,
 )
 from .policy import Resources, _path, _utc
 
@@ -146,7 +146,7 @@ def authorize_worker(plan: dict, job_id: str, state: dict, worker_id: str) -> di
         not isinstance(worker, dict)
         or worker.get("id") != worker_id
         or worker.get("enabled", True) is not True
-        or worker.get("provider", "codex") != "codex"
+        or worker.get("provider", "codex") != worker_provider(plan["provider"])
     ):
         raise LedgerRejected("mission_worker_unavailable")
     required = plan.get("capabilities", [])

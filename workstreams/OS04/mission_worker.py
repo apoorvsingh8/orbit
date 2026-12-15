@@ -4,11 +4,11 @@ from pathlib import PurePosixPath
 
 from workstreams.OS07.mission_policy import artifact_path
 
-from . import cli_adapter
+from . import claude_adapter, cli_adapter
 from .dispatch import DispatchError, conflicting_scopes
 
 
-_PROVIDERS = frozenset({"codex-subscription", "ollama", "lmstudio"})
+_PROVIDERS = frozenset({"claude-subscription", "codex-subscription", "ollama", "lmstudio"})
 
 
 def _covered(scope, path):
@@ -21,10 +21,11 @@ def _available_workers(agents, task, job, artifact, busy_agents, authorize):
     required = set(task.get("capabilities", ())) | set(job.get("capabilities", ()))
     pool = job.get("eligible_agents", agents)
     pinned = job.get("agent")
+    worker_provider = "claude" if job["provider"] == claude_adapter.PROVIDER else "codex"
     for agent_id, agent in sorted(agents.items()):
         if agent_id in busy_agents or agent_id not in pool or pinned not in (None, agent_id):
             continue
-        if agent.get("enabled", True) is not True or agent.get("provider", "codex") != "codex":
+        if agent.get("enabled", True) is not True or agent.get("provider", "codex") != worker_provider:
             continue
         if not required.issubset(agent.get("capabilities", ())):
             continue
@@ -89,12 +90,18 @@ def plan_assignments(state, jobs, *, authorize, reserved_paths=()):
     return {"assignments": assignments, "deferred": dict(sorted(deferred.items()))}
 
 
-def execute(workspace, spec, *, run_id, artifact, authorized=False, executable="codex",
-            runtime_dir=None, isolate_subscription_home=False):
+def execute(workspace, spec, *, run_id, artifact, authorized=False, executable=None,
+            runtime_dir=None, isolate_subscription_home=False, usage_credits_disabled=False):
     """Produce a private review using the exact approved instruction and model."""
     target = artifact_path(artifact)
+    if spec.get("provider") == claude_adapter.PROVIDER:
+        return claude_adapter.run(
+            workspace, {**spec, "mission_artifact": target}, run_id=run_id, authorized=authorized,
+            executable="claude" if executable is None else executable, runtime_dir=runtime_dir,
+            usage_credits_disabled=usage_credits_disabled,
+        )
     return cli_adapter.run(
         workspace, {**spec, "mission_artifact": target}, run_id=run_id, authorized=authorized,
-        executable=executable, runtime_dir=runtime_dir,
+        executable="codex" if executable is None else executable, runtime_dir=runtime_dir,
         isolate_subscription_home=isolate_subscription_home, isolate_workspace=True,
     )

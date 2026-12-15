@@ -6,7 +6,7 @@ from pathlib import Path, PurePosixPath
 from workstreams.OS03.mission_plan import plan_mission, verify_candidate
 from workstreams.OS04.mission_worker import plan_assignments
 from workstreams.OS06.remediation import attempt_id, evaluate_remediation
-from workstreams.OS07.ledger import LedgerRejected, spec_digest
+from workstreams.OS07.ledger import LedgerRejected, spec_digest, worker_provider
 from workstreams.OS07.mission_policy import (
     admit_attempt, authorize_attempt, authorize_worker, check_approval, check_workspace_capacity,
     dependency_payload, publication_receipt,
@@ -14,6 +14,7 @@ from workstreams.OS07.mission_policy import (
 
 from .mission_artifact import current_digest, publish
 from .model import get_task, identifier, require, utc_now
+from .providers import SUBSCRIPTION_PROVIDERS
 from .service_store import ServiceJournal, read, replace, safe_path, specification, timestamp
 
 
@@ -48,10 +49,11 @@ def worker(state, payload, artifact):
             "Mission requires an allowed worker list")
     for item in eligible + capabilities:
         identifier(item)
+    provider = worker_provider(payload["provider"])
     for actor in sorted(set(eligible)):
         registered = state["agents"].get(actor)
         if (registered and registered.get("enabled", True) is True
-                and registered.get("provider", "codex") == "codex"
+                and registered.get("provider", "codex") == provider
                 and set(capabilities) <= set(registered["capabilities"])
                 and any(PurePosixPath(artifact).is_relative_to(scope) for scope in registered.get("scopes", []))):
             return actor
@@ -97,7 +99,7 @@ def verify_plan(journal, record, state, items):
     plan = record["plan"]
     check_approval(plan, record, project_id=state["project"]["id"], mode="execute", now=utc_now())
     config = journal.config()
-    require(plan["provider"] != "codex-subscription" or config["allow_subscription"],
+    require(plan["provider"] not in SUBSCRIPTION_PROVIDERS or config["allow_subscription"],
             "Subscription execution is disabled")
     check_workspace_capacity(plan, items, config["limits"], published=record["publications"])
 
@@ -268,6 +270,7 @@ def public(journal, items):
         else:
             status = "approved"
         output.append({"id": plan["id"], "project": plan["project"], "status": status,
+                       "provider": plan["provider"], "model": plan["model"],
                        "digest": record["digest"], "expires": record.get("expires"),
                        "policy": record.get("policy"), "jobs": jobs,
                        "requirements": [{"id": item["id"], "artifact": item["artifact"]}

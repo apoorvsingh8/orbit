@@ -38,6 +38,14 @@ def item(key, **overrides):
 
 
 class MissionPlanningTests(unittest.TestCase):
+    def test_claude_policy_preserves_mission_scope_and_acceptance(self):
+        spec = mission()
+        proposed = plan_mission(spec | {"provider": "claude-subscription", "model": "claude-fixture-v1"})
+        self.assertEqual(proposed, plan_mission(spec))
+        job, = proposed["jobs"]
+        self.assertEqual(job["artifact"], spec["artifact"])
+        self.assertEqual(job["acceptance"], spec["acceptance"])
+
     def test_single_artifact_preserves_founder_intent_and_lists(self):
         spec = mission()
         plan = plan_mission(spec)

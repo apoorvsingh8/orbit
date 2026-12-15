@@ -8,7 +8,7 @@ import re
 
 from .ledger import (
     PROVIDERS, LedgerRejected, _id, _model_name, _resources, admit, check_capacity,
-    committed_totals, ledger_from_queue, spec_digest,
+    committed_totals, ledger_from_queue, spec_digest, worker_provider,
 )
 from .policy import Resources, _utc
 
@@ -115,7 +115,7 @@ def _jobs(plan):
         instruction = job["instruction"]
         if (
             not isinstance(provider, str)
-            or provider not in PROVIDERS | {"codex-subscription"}
+            or provider not in PROVIDERS
             or not _model_name(job["model"], provider)
             or not isinstance(instruction, str)
             or not 1 <= len(instruction.strip()) <= 8000
@@ -145,8 +145,11 @@ def validate_plan(plan: dict, state: dict) -> dict:
         task = state["tasks"].get(task_id)
         if not task or task.get("id") != task_id or task.get("scopes") != []:
             raise LedgerRejected("plan_read_only_task_required")
-        if job["agent"] not in state["agents"]:
+        agent = state["agents"].get(job["agent"])
+        if agent is None:
             raise LedgerRejected("plan_worker_unknown")
+        if agent.get("provider", "codex") != worker_provider(job["provider"]):
+            raise LedgerRejected("plan_worker_provider_mismatch")
         live = task.get("dependencies")
         if not isinstance(live, list) or not all(_id(item) for item in live) or sorted(live) != job["dependencies"]:
             raise LedgerRejected("plan_dependencies_changed")

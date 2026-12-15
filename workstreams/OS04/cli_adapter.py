@@ -165,9 +165,9 @@ def _command(executable, provider, model, workspace, scratch, *, isolate_workspa
     return argv + ["-"]
 
 
-def _reserve(directory, run_id, workspace, request):
+def _reserve(directory, run_id, workspace, request, *, prefix="codex"):
     """Durably record the run before spawning. Any existing marker fences replay."""
-    marker = directory / ("codex-dispatch-" + run_id + ".json")
+    marker = directory / (prefix + "-dispatch-" + run_id + ".json")
     digest = sha256(json.dumps(request, sort_keys=True, allow_nan=False).encode("utf-8")).hexdigest()
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     with os.fdopen(os.open(marker, flags, 0o600), "w", encoding="utf-8") as stream:
@@ -186,12 +186,12 @@ def _sync_directory(directory):
         os.close(descriptor)
 
 
-def _write_review(directory, run_id, message):
+def _write_review(directory, run_id, message, *, prefix="codex"):
     body = message.encode("utf-8")
     if len(body) > 1024 * 1024:
         raise ValueError("review exceeds artifact size limit")
-    target = directory / ("codex-review-" + run_id + ".txt")
-    with tempfile.NamedTemporaryFile(dir=directory, prefix=".codex-review-", delete=False) as stream:
+    target = directory / (prefix + "-review-" + run_id + ".txt")
+    with tempfile.NamedTemporaryFile(dir=directory, prefix="." + prefix + "-review-", delete=False) as stream:
         temporary = Path(stream.name)
         try:
             os.fchmod(stream.fileno(), 0o600)

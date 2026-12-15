@@ -10,6 +10,7 @@ import sqlite3
 from tempfile import NamedTemporaryFile
 
 from .model import identifier, require, utc_now
+from .providers import EXECUTION_PROVIDERS
 from .store import Store, encode
 
 KEYS = ("cost_microusd", "tokens", "wall_seconds", "slots")
@@ -65,7 +66,8 @@ def specification(value):
     require(isinstance(value["model"], str)
             and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:/-]{0,149}", value["model"])
             and ".." not in value["model"], "Invalid model ID")
-    require(value["provider"] in {"ollama", "lmstudio", "codex-subscription"}, "Unsupported provider")
+    require(isinstance(value["provider"], str) and value["provider"] in EXECUTION_PROVIDERS,
+            "Unsupported provider")
     require(value["provider"] != "ollama" or "cloud" not in value["model"].lower(),
             "Ollama model must be local")
     require(isinstance(value["instruction"], str) and 0 < len(value["instruction"].strip()) <= 8000
@@ -180,10 +182,13 @@ class ServiceJournal:
         require(data.get("schema_version") == 1, "Unknown service configuration version")
         allow_subscription = data.get("allow_subscription", False)
         require(type(allow_subscription) is bool, "allow_subscription must be a boolean")
+        claude_usage_credits_disabled = data.get("claude_usage_credits_disabled", False)
+        require(type(claude_usage_credits_disabled) is bool, "claude_usage_credits_disabled must be a boolean")
         isolate_login = data.get("isolate_subscription_home", False)
         require(type(isolate_login) is bool, "isolate_subscription_home must be a boolean")
         result = {"limits": amounts(data.get("limits", ZERO)), "allow_subscription": allow_subscription,
-                  "isolate_subscription_home": isolate_login}
+                  "isolate_subscription_home": isolate_login,
+                  "claude_usage_credits_disabled": claude_usage_credits_disabled}
         for key, default in (("stale_after_seconds", 900), ("observation_max_age_seconds", 300)):
             value = data.get(key, default)
             require(type(value) is int and value > 0, f"Invalid {key}")
@@ -194,6 +199,7 @@ class ServiceJournal:
 def public_queue(items):
     return [
         {"id": key, "task": row["spec"]["task"], "status": row["status"],
+         "provider": row["spec"].get("provider"), "model": row["spec"].get("model"),
          "updated_at": row["updated_at"], "run_id": row.get("run_id"), "reason": row.get("reason"),
          "digest": row["digest"], "expires": row.get("expires"),
          "usage_basis": row.get("usage_basis"), "host_receipt": row.get("host_receipt")}

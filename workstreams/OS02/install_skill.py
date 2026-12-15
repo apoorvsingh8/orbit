@@ -12,6 +12,9 @@ import tempfile
 
 SOURCE = Path(__file__).resolve().parent / "project-orchestrator"
 LEDGER = ".project-orchestrator-install.json"
+CHECKOUT = Path(__file__).resolve().parents[2]
+CLAUDE_SKILL = ".claude/skills/project-orchestrator"
+CLAUDE_FILES = (f"{CLAUDE_SKILL}/SKILL.md", f"{CLAUDE_SKILL}/PLAYBOOK.md", "CLAUDE.md")
 
 
 def _digest(content: bytes) -> str:
@@ -103,13 +106,71 @@ def install_skill(skills_dir: str | Path, *, upgrade: bool = False) -> dict:
     return report
 
 
+def install_claude_project(root: str | Path, *, dry_run: bool = False) -> dict:
+    """Install only project-local instructions and preserve existing authored files."""
+    requested = Path(root).expanduser()
+    if requested.is_symlink():
+        raise ValueError("Claude project root cannot be a symlink")
+    root = requested.resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("Claude project root must be an existing directory")
+    home = Path.home().resolve()
+    user_settings = [home / ".claude", home / ".codex", home / ".agents"]
+    config_path = os.environ.get("CLAUDE_CONFIG_DIR")
+    if config_path:
+        user_settings.append(Path(config_path).expanduser().resolve())
+    if root == home or any(root.is_relative_to(path.resolve()) for path in user_settings):
+        raise ValueError("choose a workspace outside user-wide Claude, Codex, and agent settings")
+
+    incoming = {name: (CHECKOUT / name).read_bytes() for name in CLAUDE_FILES}
+    destinations = {name: _destination(root, name) for name in CLAUDE_FILES}
+    contents = {
+        name: path.read_bytes() if path.exists() else None for name, path in destinations.items()
+    }
+    entry = f"{CLAUDE_SKILL}/SKILL.md"
+    skill_root = destinations[entry].parent
+    foreign_skill = (
+        contents[entry] != incoming[entry] and skill_root.is_dir()
+        and (contents[entry] is not None or any(skill_root.iterdir()))
+    )
+
+    report = {"path": str(root), "dry_run": dry_run, "created": [], "planned": [],
+              "preserved": [], "unchanged": [], "skipped": []}
+    for name, local in contents.items():
+        if local == incoming[name]:
+            report["unchanged"].append(name)
+        elif local is not None:
+            report["preserved"].append(name)
+        elif foreign_skill and name.startswith(f"{CLAUDE_SKILL}/"):
+            report["skipped"].append(name)
+        else:
+            report["planned"].append(name)
+
+    if not dry_run:
+        for name in report["planned"]:
+            _publish(_destination(root, name), incoming[name], None)
+            report["created"].append(name)
+    return report
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--skills-dir", type=Path, default=Path.home() / ".agents" / "skills")
+    locations = parser.add_mutually_exclusive_group()
+    locations.add_argument("--skills-dir", type=Path)
+    locations.add_argument("--claude-project", type=Path, metavar="WORKSPACE")
     parser.add_argument("--upgrade", action="store_true")
+    parser.add_argument("--dry-run", action="store_true", help="preview Claude project-local installation")
     args = parser.parse_args()
+    if args.claude_project is not None and args.upgrade:
+        parser.error("--upgrade applies to the managed Codex skill installation")
+    if args.claude_project is None and args.dry_run:
+        parser.error("--dry-run needs --claude-project")
     try:
-        report = install_skill(args.skills_dir, upgrade=args.upgrade)
+        if args.claude_project is not None:
+            report = install_claude_project(args.claude_project, dry_run=args.dry_run)
+        else:
+            skills_dir = args.skills_dir if args.skills_dir is not None else Path.home() / ".agents" / "skills"
+            report = install_skill(skills_dir, upgrade=args.upgrade)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
     print(json.dumps(report, indent=2))

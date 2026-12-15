@@ -110,6 +110,22 @@ class RemediationTests(unittest.TestCase):
         self.plan["artifact"] = "different.json"
         self.assertEqual(self.evaluate()["reason"], "approval_digest_mismatch")
 
+    def test_claude_repair_replay_cannot_change_provider_or_model(self):
+        self.plan.update(provider="claude-subscription", model="claude-fixture-v1")
+        self.approval["digest"] = spec_digest(self.plan)
+        first = self.append_completed(MODEL_COPY)
+        self.evaluate_bytes(first, MODEL_COPY)
+        repair = self.evaluate()["operation"]
+        self.attempts = json.loads(json.dumps(self.attempts))
+        self.assertEqual(self.evaluate()["operation"], repair)
+        for changed in ({"provider": "codex-subscription"}, {"model": "claude-fixture-v2"}):
+            plan = self.plan | changed
+            self.assertNotEqual(attempt_id(plan, 2), repair["attempt_id"])
+            decision = evaluate_remediation(plan, self.attempts, approval=self.approval,
+                                            required_check_ids=["criteria"], now=NOW, budget_available=True)
+            self.assertEqual(decision["reason"], "approval_digest_mismatch")
+            self.assertIsNone(decision["operation"])
+
     def test_repair_ceiling_terminates_without_further_operation(self):
         first = self.append_completed(MODEL_COPY)
         self.evaluate_bytes(first, MODEL_COPY)
@@ -168,7 +184,7 @@ class RemediationTests(unittest.TestCase):
     def test_policy_rechecks_each_repair_and_exact_publication(self):
         job = {"id": "mission", "artifact": ARTIFACT, "acceptance": RULE,
                "check_ids": ["criteria"], "agent": "worker"}
-        self.plan.update(jobs=[job], agent="worker")
+        self.plan.update(jobs=[job], agent="worker", provider="codex-subscription", model="fixture")
         self.approval["digest"] = spec_digest(self.plan)
         state = {"project": {"id": "demo"}, "agents": {"worker": {
             "id": "worker", "scopes": ["reports"], "capabilities": []}}}

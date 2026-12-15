@@ -125,6 +125,23 @@ class PlanTests(unittest.TestCase):
         with self.assertRaisesRegex(LedgerRejected, "plan_approval_digest_mismatch"):
             authorize_job(second_plan, "first", other, **self.approval)
 
+    def test_claude_plan_requires_claude_worker_and_matching_attestation(self):
+        for job in self.plan["jobs"]:
+            job.update(provider="claude-subscription", model="claude-fixture-v1")
+        self.state = state_fixture(self.plan)
+        self.first = queue_row(self.plan, "first", "1")
+        self.rows = {self.first["id"]: self.first}
+        self.approval.update(approved_digest=plan_digest(self.plan))
+        self.backend = ("claude-subscription", "claude-fixture-v1")
+        with self.assertRaisesRegex(LedgerRejected, "plan_worker_provider_mismatch"):
+            self.admission(allow_subscription=True)
+        self.state["agents"]["reviewer"]["provider"] = "claude"
+        with self.assertRaisesRegex(LedgerRejected, "subscription_disabled"):
+            self.admission()
+        with self.assertRaisesRegex(LedgerRejected, "backend_unverified"):
+            self.admission(allow_subscription=True, verified_backend=("codex-subscription", self.backend[1]))
+        self.assertIn(self.first["id"], self.admission(allow_subscription=True))
+
     def test_drift_and_claim_scope(self):
         original = copy.deepcopy(self.plan)
         for field, value in (

@@ -1,0 +1,60 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd '/ABSOLUTE/PATH/TO/TRUSTED_PROJECT_OS_CHECKOUT' && '/ABSOLUTE/PATH/TO/PYTHON3' -E -B -m project_os.claude_events --root '/ABSOLUTE/PATH/TO/APPROVED_WORKSPACE' record",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd '/ABSOLUTE/PATH/TO/TRUSTED_PROJECT_OS_CHECKOUT' && '/ABSOLUTE/PATH/TO/PYTHON3' -E -B -m project_os.claude_events --root '/ABSOLUTE/PATH/TO/APPROVED_WORKSPACE' record",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd '/ABSOLUTE/PATH/TO/TRUSTED_PROJECT_OS_CHECKOUT' && '/ABSOLUTE/PATH/TO/PYTHON3' -E -B -m project_os.claude_events --root '/ABSOLUTE/PATH/TO/APPROVED_WORKSPACE' record",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd '/ABSOLUTE/PATH/TO/TRUSTED_PROJECT_OS_CHECKOUT' && '/ABSOLUTE/PATH/TO/PYTHON3' -E -B -m project_os.claude_events --root '/ABSOLUTE/PATH/TO/APPROVED_WORKSPACE' record",
+            "timeout": 3
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd '/ABSOLUTE/PATH/TO/TRUSTED_PROJECT_OS_CHECKOUT' && '/ABSOLUTE/PATH/TO/PYTHON3' -E -B -m project_os.claude_events --root '/ABSOLUTE/PATH/TO/APPROVED_WORKSPACE' record",
+            "timeout": 3
+          }
+        ],
+        "matcher": "^(permission_prompt|idle_prompt)$"
+      }
+    ]
+  }
+}

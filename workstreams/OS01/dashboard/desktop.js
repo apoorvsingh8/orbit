@@ -223,6 +223,51 @@ function activityThreadRecord(thread, activity, streams) {
   return record(title, null, badge(observed.current ? "ready" : observed.stale ? "stale" : "pending", label));
 }
 
+function claudeHookSource(sync) {
+  const hooks = sync?.claude;
+  return hooks?.source === "claude_code_hooks" && hooks.project_id === snapshot.project?.id ? hooks : null;
+}
+
+function claudeHookPanel(hooks) {
+  if (hooks.state === "unavailable") {
+    return section("Claude Code hook events", [], "Hook observations are unavailable.");
+  }
+  const labels = {
+    session_start_observed: "Session start observed",
+    prompt_submitted: "Prompt submission observed",
+    stop_observed: "Stop hook observed",
+    session_ended: "Session end observed",
+    permission_prompt_observed: "Permission prompt observed",
+    idle_prompt_observed: "Idle prompt observed"
+  };
+  const sessions = list(hooks.sessions);
+  const observed = sessions.map((session) => ({
+    session,
+    event: Object.hasOwn(labels, session.last_event) ? labels[session.last_event] : null,
+    observation: hostObservation(session, hooks)
+  }));
+  const rows = observed.map(({session, event, observation}) => {
+    const description = element("div", null, "record-lines");
+    if (event && observation.sampled) {
+      description.append(element("p", event, "subtle"),
+        element("p", `Received ${at(session.observed_at)} · Age ${seconds(observation.age)}`, "subtle"));
+    } else {
+      description.append(element("p", "No hook event recorded", "subtle"));
+    }
+    const title = element("div");
+    title.append(element("h3", text(session.agent_id, "Registered agent")), description);
+    const status = !event || !observation.sampled ? badge("pending", "Unobserved")
+      : observation.current ? badge("ready", "Recent event") : badge("stale", "Historical event");
+    return record(title, null, status);
+  });
+  if (!rows.length) return section("Claude Code hook events", [], "No registered Claude Code sessions.");
+  const recent = observed.filter(({event, observation}) => event && observation.current).length;
+  const historical = observed.filter(({event, observation}) => event && observation.sampled && !observation.current).length;
+  const coverage = element("div", null, "desktop-fields");
+  coverage.append(element("p", `${recent} recent · ${historical} historical · ${rows.length - recent - historical} unobserved`, "subtle"));
+  return section("Claude Code hook events", [coverage, ...rows]);
+}
+
 function desktopPage(sync, streams) {
   if (!sync) return section("Desktop observations", [], "Desktop telemetry is unavailable.");
   const rows = hostThreads(sync);
@@ -234,6 +279,8 @@ function desktopPage(sync, streams) {
   }
   result.append(desktopHealth(sync), section("Registered runtime observations",
     rows.map((thread) => desktopThreadRecord(thread, streams)), "No registered runtime observations."));
+  const hooks = claudeHookSource(sync);
+  if (hooks) result.append(claudeHookPanel(hooks));
   return result;
 }
 
@@ -241,9 +288,11 @@ function nextObservationExpiry() {
   if (snapshotReadFailed) return null;
   const host = snapshot?.host_sync;
   const streams = list(snapshot?.workstreams).map(workstreamHostObservation);
+  const hooks = claudeHookSource(host);
   const samples = [
     ...[...hostThreads(host), ...streams].map((thread) => hostObservation(thread, host)),
     ...activityRows(host?.activity).map((thread) => hostObservation(thread, host.activity)),
+    ...list(hooks?.sessions).map((session) => hostObservation(session, hooks)),
   ];
   const delays = samples.map((observed) => {
     return observed.current && observed.age !== null && Number.isFinite(observed.maxAge)

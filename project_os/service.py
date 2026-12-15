@@ -12,10 +12,13 @@ from uuid import uuid4
 from workstreams.OS06.service import (
     evaluate_tick, fresh_thread_rows, run_loop, status_at, validate_interval,
 )
-from workstreams.OS07.ledger import LedgerRejected, admit, budget_totals, ledger_from_queue, settle_run, spec_digest
+from workstreams.OS07.ledger import (
+    LedgerRejected, admit, budget_totals, ledger_from_queue, settle_run, spec_digest, worker_provider,
+)
 
 from . import automation, missions
 from .model import get_task, identifier, monitor, relative_path, require, utc_now
+from .providers import CLAUDE_SUBSCRIPTION, SUBSCRIPTION_PROVIDERS
 from .service_store import KEYS, ServiceJournal, amounts, public_queue, read, replace, specification
 from .store import file_hash
 
@@ -118,12 +121,31 @@ def mark_uncertain(journal):
                                                          "reason": "dispatch_outcome_unobserved"}))
 
 
+def subscription_block(provider, config):
+    if provider in SUBSCRIPTION_PROVIDERS and not config["allow_subscription"]:
+        return "subscription_disabled"
+    if provider == CLAUDE_SUBSCRIPTION and not config["claude_usage_credits_disabled"]:
+        return "claude_usage_credits_unverified"
+    return None
+
+
+def execution_claim(state, spec):
+    task = active_claim(state, spec)
+    if spec["provider"] == CLAUDE_SUBSCRIPTION:
+        agent = state["agents"].get(task["assignment"]["agent"])
+        if (agent is None or agent.get("enabled", True) is not True
+                or agent.get("provider") != worker_provider(spec["provider"])):
+            raise LedgerRejected("claude_worker_binding_mismatch")
+    return task
+
+
 def reserve(journal, state, items, key, backend, run_id, *, effective=None):
     config = journal.config()
     row = items[key]
-    task = active_claim(state, row["spec"])
-    require(row["spec"]["provider"] != "codex-subscription" or config["allow_subscription"],
-            "Subscription execution is disabled")
+    task = execution_claim(state, row["spec"])
+    reason = subscription_block(row["spec"]["provider"], config)
+    if reason:
+        raise LedgerRejected(reason)
     if row.get("automation"):
         reservation, invocation = automation.dispatch_reservation(journal, state, items, row, config,
                                                                   backend, run_id)
@@ -192,10 +214,13 @@ def execute_one(journal, config, adapter):
         if row["status"] != "approved":
             continue
         spec = row["spec"]
-        if spec["provider"] == "codex-subscription" and not config["allow_subscription"]:
-            blocked_reason = "subscription_disabled"
+        reason = subscription_block(spec["provider"], config)
+        if reason:
+            blocked_reason = reason
             continue
         try:
+            if spec["provider"] == CLAUDE_SUBSCRIPTION:
+                execution_claim(journal.store.replay()[1], spec)
             backend = adapter.probe(journal.store.root, spec)
             if backend is None:
                 blocked_reason = "backend_unavailable"

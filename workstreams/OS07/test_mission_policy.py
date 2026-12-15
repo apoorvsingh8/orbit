@@ -143,6 +143,23 @@ class MissionPolicyTests(unittest.TestCase):
         with self.assertRaisesRegex(LedgerRejected, "mission_worker_artifact_out_of_scope"):
             authorize_worker(self.plan, self.job["id"], self.state, "reviewer")
 
+    def test_claude_mission_worker_scope_and_model_attestation(self):
+        self.plan.update(provider="claude-subscription", model="claude-fixture-v1")
+        self.state = state_fixture(self.plan)
+        self.row = queue_row(self.plan, self.job)
+        self.rows = {self.row["id"]: self.row}
+        options = {"verified_backend": ("claude-subscription", "claude-fixture-v1")}
+        with self.assertRaisesRegex(LedgerRejected, "mission_worker_unavailable"):
+            self.attempt(allow_subscription=True, **options)
+        self.state["agents"]["reviewer"]["provider"] = "claude"
+        with self.assertRaisesRegex(LedgerRejected, "subscription_disabled"):
+            self.attempt(**options)
+        with self.assertRaisesRegex(LedgerRejected, "backend_unverified"):
+            self.attempt(allow_subscription=True, verified_backend=("claude-subscription", "different"))
+        with self.assertRaisesRegex(LedgerRejected, "backend_unverified"):
+            self.attempt(allow_subscription=True, verified_backend=("codex-subscription", self.plan["model"]))
+        self.assertIn(self.row["id"], self.attempt(allow_subscription=True, **options))
+
     def test_confirmed_failure_allows_one_new_attempt_and_checks_lineage(self):
         prior = self.finish(FIRST.replace(b"ready", b"wrong"), passed=False)
         digest, row = self.repair(prior)

@@ -75,6 +75,8 @@ function missionGraph(mission, projectTasks, queue) {
       node.append(heading);
       const assignment = task.assigned_worker || projectTask?.agent;
       const worker = assignment || task.agent;
+      const provider = providerLabel(task.provider ?? request?.provider ?? mission.provider);
+      if (provider) node.append(element("p", provider, "subtle"));
       if (typeof worker === "string" && worker) {
         node.append(element("p", `${assignment ? "Assigned to" : "Selected worker"} ${worker}`, "subtle"));
       }
@@ -170,7 +172,7 @@ function missionGaps(mission) {
   return section("Gaps", rows, "No gaps reported.");
 }
 
-function missionAttempts(mission) {
+function missionAttempts(mission, queue) {
   const jobs = missionJobs(mission);
   const groups = jobs.flatMap((job) => {
     const rows = list(job.attempts).map((attempt, index) => {
@@ -180,7 +182,9 @@ function missionAttempts(mission) {
       const passed = checks.filter((check) => check.status === "pass").length;
       const result = failures.length ? `${failures.length} failed · ${failures.map((check) => check.id).join(", ")}`
         : passed ? `${passed} ${passed === 1 ? "check" : "checks"} passed` : null;
-      const details = [reasonText(attempt.reason), result, attempt.run_id && `Run ${attempt.run_id}`,
+      const request = queue.find((row) => row.id === (attempt.queue_id ?? attempt.id));
+      const provider = providerLabel(attempt.provider ?? request?.provider ?? job.provider ?? mission.provider);
+      const details = [provider, reasonText(attempt.reason), result, attempt.run_id && `Run ${attempt.run_id}`,
         (attempt.parent_verdict_digest || index > 0) && "Repair attempt"].filter(Boolean);
       return record(element("h4", label), details.join(" · "), missionBadge(failures.length ? "fail" : attempt.status));
     });
@@ -252,10 +256,10 @@ function missionDetail(mission, tasks, queue) {
   heading.append(element("h3", missionTitle(mission)), missionBadge(mission.status));
   summary.append(heading);
   const fields = [["Mission ID", mission.id], ["Target", mission.artifact], ["Plan digest", mission.digest],
-    ["Approval expires", mission.expires ? at(mission.expires) : null]];
+    ...providerFields(mission), ["Approval expires", mission.expires ? at(mission.expires) : null]];
   addFields(summary, fields.filter(([, value]) => typeof value === "string" && value));
   const panels = element("div", null, "group");
-  panels.append(missionGaps(mission), missionChecks(mission), missionRequirements(mission), missionAttempts(mission));
+  panels.append(missionGaps(mission), missionChecks(mission), missionRequirements(mission), missionAttempts(mission, queue));
   root.append(section("Founder goal", [summary]), missionOutcome(mission), missionGraph(mission, tasks, queue), panels);
   return root;
 }

@@ -71,6 +71,26 @@ function sourceLabel(value) {
     || displayState(value);
 }
 
+function providerLabel(provider) {
+  const labels = {
+    "claude-subscription": "Claude Code (subscription)",
+    "codex-subscription": "Codex (subscription)",
+    ollama: "Ollama",
+    lmstudio: "LM Studio"
+  };
+  return Object.hasOwn(labels, provider) ? labels[provider] : null;
+}
+
+function providerFields(record, fallback) {
+  const id = record?.provider ?? record?.host_receipt?.provider ?? fallback?.provider;
+  const provider = providerLabel(id);
+  const model = record?.model ?? (id === fallback?.provider ? fallback?.model : null);
+  const fields = [];
+  if (provider) fields.push(["Provider", provider]);
+  if (provider && typeof model === "string" && model) fields.push(["Requested model", model]);
+  return fields;
+}
+
 function reasonText(value) {
   if (typeof value !== "string" || !value) return null;
   return /^[a-z0-9_]+$/.test(value) ? displayState(value) : value;
@@ -305,7 +325,9 @@ function blockers(tasks, streams) {
 
 function queueRecord(item) {
   const description = element("div", null, "record-lines");
-  description.append(element("p", `Task ${text(item.task)} · Updated ${at(item.updated_at)}`, "subtle"));
+  const provider = providerLabel(item.provider ?? item.host_receipt?.provider);
+  const metadata = [`Task ${text(item.task)}`, provider, `Updated ${at(item.updated_at)}`].filter(Boolean);
+  description.append(element("p", metadata.join(" · "), "subtle"));
   if (item.reason) description.append(element("p", item.reason, "subtle"));
   const title = element("div");
   title.append(action(item.id, (button) => openDetail("queue", item.id, button)), description);
@@ -439,7 +461,7 @@ function addList(container, title, items, empty) {
 
 function paintPlan(body, plan, tasks) {
   addFields(body, [["Plan", plan.id], ["Status", displayState(planStatus(plan))], ["Digest", plan.digest],
-    ["Approval expires", plan.expires ? at(plan.expires) : null]]);
+    ...providerFields(plan), ["Approval expires", plan.expires ? at(plan.expires) : null]]);
   const jobs = list(plan.jobs);
   for (const job of jobs) {
     const section = element("section", null, "job-detail");
@@ -450,6 +472,7 @@ function paintPlan(body, plan, tasks) {
     const task = tasks.find((row) => row.id === job.task);
     const receipt = verifiedJobReceipt(plan, job, task, request);
     addFields(section, [["Task", job.task], ["Agent", job.agent], ["Reason", reasonText(job.reason)],
+      ...providerFields(job, request || plan),
       ["Dependencies", list(job.dependencies).join(", ")], ["Waiting on", list(job.dependency_blockers).join(", ")],
       ["Queue item", job.queue_id], ["Run ID", receipt?.run_id || job.run_id || request?.run_id],
       ["Expected digest", job.expected_sha256],
@@ -533,6 +556,7 @@ function paintDetail() {
     paintPlan(body, item, tasks);
   } else if (detail.kind === "queue") {
     addFields(body, [["Request", item.id], ["Task", item.task], ["State", displayState(item.status)],
+      ...providerFields(item),
       ["Reason", item.reason], ["Updated", at(item.updated_at)], ["Run ID", item.run_id], ["Spec digest", item.digest],
       ...(item.expires ? [["Approval expires", at(item.expires)]] : [])]);
     const task = tasks.find((task) => task.id === item.task);
@@ -542,7 +566,9 @@ function paintDetail() {
     if (receipt || digest || item.usage_basis) {
       body.append(element("h3", "Result metadata"));
       addFields(body, [["Result digest", digest], ["Usage basis", reasonText(item.usage_basis)],
-        ["Host reason", reasonText(receipt?.reason)], ["Duration", Number.isFinite(receipt?.duration_seconds) ? seconds(receipt.duration_seconds) : null],
+        ["Host reason", reasonText(receipt?.reason)],
+        ...(receipt?.execution_stage ? [["Last recorded stage", reasonText(receipt.execution_stage)]] : []),
+        ["Duration", Number.isFinite(receipt?.duration_seconds) ? seconds(receipt.duration_seconds) : null],
         ["Tokens", Number.isFinite(receipt?.tokens) ? receipt.tokens : null], ["Exit code", Number.isFinite(receipt?.exit_code) ? receipt.exit_code : null]]);
     }
     if (item.status === "uncertain") {

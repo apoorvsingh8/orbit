@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from unittest.mock import patch
 
 
 EXAMPLES = Path(__file__).resolve().parent
@@ -19,6 +20,7 @@ REPOSITORY = EXAMPLES.parent
 POLICY = EXAMPLES / "inventory-policy.json"
 SOURCE = "demo-inventory-v1"
 BRIEF = "# Workshop inventory\n\n2 items need repair.\n"
+CLAUDE_MODEL = "claude-sonnet-4-6"
 INSTRUCTION = (
     "Summarize the workshop inventory for the shift lead. "
     "Produce the repair count first and use the verified count for the written brief."
@@ -34,17 +36,27 @@ def write_json(path, value):
     path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
-def provider(log, args):
+def provider(log, backend, args):
     """Implement only the adapter calls used by this example."""
     if args == ["--version"]:
-        print("codex-cli 0.99.0")
+        print("2.1.216 (Claude Code)" if backend == "claude" else "codex-cli 0.99.0")
         return
-    if args[-2:] == ["login", "status"]:
+    if backend == "claude" and args[-3:] == ["auth", "status", "--json"]:
+        print(json.dumps({"loggedIn": True, "authMethod": "claude.ai", "apiProvider": "firstParty",
+                          "subscriptionType": "max"}))
+        return
+    if backend == "codex" and args[-2:] == ["login", "status"]:
         print("Logged in using ChatGPT")
         return
-    require("exec" in args and args[args.index("--model") + 1] == "offline-example",
-            "Offline provider received an unexpected command")
-    require(args[args.index("--sandbox") + 1] == "read-only", "Expected read-only execution")
+    expected_model = CLAUDE_MODEL if backend == "claude" else "offline-example"
+    require(args[args.index("--model") + 1] == expected_model, "Unexpected model")
+    if backend == "claude":
+        require("-p" in args and args[args.index("--tools") + 1] == ""
+                and "--strict-mcp-config" in args and "--no-session-persistence" in args,
+                "Expected tool-free, noninteractive execution")
+    else:
+        require("exec" in args and args[args.index("--sandbox") + 1] == "read-only",
+                "Expected read-only execution")
 
     prompt = sys.stdin.read()
     previous = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
@@ -63,6 +75,11 @@ def provider(log, args):
         print(json.dumps({"attempt": step + 1, "repair": has_feedback,
                           "verified_dependency_received": has_dependency}), file=stream)
 
+    if backend == "claude":
+        print(json.dumps({"type": "result", "subtype": "success", "is_error": False, "num_turns": 1,
+                          "result": content, "modelUsage": {CLAUDE_MODEL: {}},
+                          "usage": {"input_tokens": 10, "output_tokens": 5}}))
+        return
     for event in (
         {"type": "turn.started"},
         {"type": "item.completed", "item": {"type": "agent_message", "text": content}},
@@ -71,21 +88,24 @@ def provider(log, args):
         print(json.dumps(event))
 
 
-def demo(directory):
+def demo(directory, backend):
     root = directory / "workspace"
     home = directory / "home"
     binary_dir = directory / "bin"
     home.mkdir()
     binary_dir.mkdir()
     log = directory / "fixture-attempts.jsonl"
-    launcher = binary_dir / "codex"
-    invocation = shlex.join([sys.executable, "-B", str(Path(__file__).resolve()), "--fixture", str(log)])
+    launcher = binary_dir / backend
+    invocation = shlex.join([sys.executable, "-B", str(Path(__file__).resolve()), "--fixture", str(log), backend])
     launcher.write_text(f'#!/bin/sh\nexec {invocation} "$@"\n', encoding="utf-8")
     launcher.chmod(0o700)
 
     # Only the scripted executable is available to the parent's adapter lookup.
     environment = {"HOME": str(home), "PATH": str(binary_dir), "LANG": "en_US.UTF-8"}
     base = [sys.executable, "-B", "-m", "project_os", "--root", str(root)]
+    if backend == "claude":
+        base = [sys.executable, "-B", str(Path(__file__).resolve()), "--claude-fixture-cli",
+                str(launcher), "--root", str(root)]
 
     def cli(*args, reject=False):
         print("$ " + shlex.join([*base, *args]), flush=True)
@@ -102,17 +122,22 @@ def demo(directory):
         return row
 
     cli("init", "workshop")
-    cli("agent", "register", "report-worker", "--capability", "reporting", "--scope", "reports")
+    cli("agent", "register", "report-worker", "--provider", backend, "--capability", "reporting", "--scope", "reports")
     (root / "reports").mkdir()
     shutil.copyfile(EXAMPLES / "inventory.csv", root / "inventory.csv")
     service = root / ".project-os" / "service"
     service.mkdir()
     write_json(service / "config.json", {
-        "schema_version": 1, "allow_subscription": True,
+        "schema_version": 1, "allow_subscription": True, "claude_usage_credits_disabled": backend == "claude",
         "limits": {"cost_microusd": 0, "tokens": 400, "wall_seconds": 40, "slots": 1},
     })
 
-    cli("mission", "policy", "add", "inventory", str(POLICY))
+    policy = POLICY
+    if backend == "claude":
+        policy = directory / "inventory-policy.json"
+        data = json.loads(POLICY.read_text(encoding="utf-8"))
+        write_json(policy, {**data, "provider": "claude-subscription", "model": CLAUDE_MODEL})
+    cli("mission", "policy", "add", "inventory", str(policy))
     draft = cli("mission", "start", "inventory-review", "--policy", "inventory", INSTRUCTION)
     proposal = cli("mission", "show", draft["id"])
     require(proposal["digest"] == draft["digest"], "Plan digest changed before approval")
@@ -182,20 +207,41 @@ def demo(directory):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--keep", action="store_true", help="Keep the temporary example workspace for inspection")
+    parser.add_argument("--provider", choices=("codex", "claude"), default="codex",
+                        help="Select the offline CLI fixture")
     args = parser.parse_args()
     if args.keep:
         directory = Path(tempfile.mkdtemp(prefix="project-os-mission-")).resolve()
         try:
-            demo(directory)
+            demo(directory, args.provider)
         finally:
             print(f"Example files retained at {directory}")
     else:
         with tempfile.TemporaryDirectory(prefix="project-os-mission-") as temporary:
-            demo(Path(temporary).resolve())
+            demo(Path(temporary).resolve(), args.provider)
+
+
+def claude_fixture_cli(launcher, args):
+    sys.path.insert(0, str(REPOSITORY))
+    from project_os.__main__ import main as project_os_main
+    from workstreams.OS04 import claude_adapter
+
+    # Only use the fixture created by demo(), even if the host also has Claude.
+    required = shlex.join([sys.executable, "-B", str(Path(__file__).resolve()), "--fixture",
+                           str(launcher.parent.parent / "fixture-attempts.jsonl"), "claude"])
+    require(launcher.read_text(encoding="utf-8") == f'#!/bin/sh\nexec {required} "$@"\n',
+            "Fixture CLI launcher differs")
+    sys.argv = [sys.argv[0], *args]
+    with patch.object(claude_adapter, "_binary", return_value=str(launcher)), \
+            patch.object(claude_adapter, "_isolated_runtime", return_value=[]), \
+            patch.object(claude_adapter, "_managed_configuration_present", return_value=False):
+        raise SystemExit(project_os_main())
 
 
 if __name__ == "__main__":
-    if len(sys.argv) >= 3 and sys.argv[1] == "--fixture":
-        provider(Path(sys.argv[2]), sys.argv[3:])
+    if len(sys.argv) >= 4 and sys.argv[1] == "--fixture":
+        provider(Path(sys.argv[2]), sys.argv[3], sys.argv[4:])
+    elif len(sys.argv) >= 4 and sys.argv[1] == "--claude-fixture-cli":
+        claude_fixture_cli(Path(sys.argv[2]), sys.argv[3:])
     else:
         main()

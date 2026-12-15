@@ -1,4 +1,4 @@
-"""Integrate the supported Codex host bridge with local service ticks."""
+"""Integrate supported host observations with the local monitor."""
 
 from pathlib import Path
 import time
@@ -6,7 +6,7 @@ import time
 from workstreams.OS05.host_poll import poll
 from workstreams.OS05.host_sync import host_status, targets
 
-from . import host_activity
+from . import claude_events, host_activity
 from .model import require, utc_now
 from .service_store import ServiceJournal, read, replace, timestamp
 
@@ -17,13 +17,19 @@ def summary(root, now=None):
     max_age = journal.config()["observation_max_age_seconds"]
     status = host_status(root, now=current, max_age_seconds=max_age)
     activity = host_activity.summary(journal, current, max_age)
+    try:
+        claude = claude_events.summary(journal.store.root, now=current, max_age_seconds=max_age)
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+        claude = {"source": claude_events.SOURCE, "project_id": status["project_id"],
+                  "state": "unavailable", "sessions": [], "max_age_seconds": max_age}
     last_poll = read(journal.path / "host-poll.json", {})
     app_server_fresh = any(thread.get("source") == "codex_app_server" and thread["state"] == "current"
                            for thread in status["threads"])
     continuous = last_poll.get("consecutive_successes", 0) >= 2 and app_server_fresh
     outcome = last_poll.get("host", "unobserved")
     source_status = "continuous" if continuous else "unavailable" if outcome == "unavailable" else "unconfirmed"
-    return {**status, "activity": activity, "last_poll_at": last_poll.get("attempted_at"), "poll_outcome": outcome,
+    return {**status, "activity": activity, "claude": claude,
+            "last_poll_at": last_poll.get("attempted_at"), "poll_outcome": outcome,
             "source_status": source_status, "continuous": continuous,
             "continuous_source": "codex_app_server" if continuous else None}
 
@@ -88,6 +94,10 @@ def manage(root, args):
         return targets(root)
     if args.action == "status":
         return summary(root)
+    if args.action == "claude":
+        journal = ServiceJournal(root)
+        max_age = journal.config()["observation_max_age_seconds"]
+        return claude_events.summary(journal.store.root, max_age_seconds=max_age)
     if args.action == "activity":
         journal = ServiceJournal(root)
         if not args.cached:

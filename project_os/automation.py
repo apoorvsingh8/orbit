@@ -11,6 +11,7 @@ from workstreams.OS07.automation import (
 from workstreams.OS07.ledger import LedgerRejected, spec_digest
 
 from .model import get_task, identifier, require, utc_now
+from .providers import SUBSCRIPTION_PROVIDERS
 from .service_store import ServiceJournal, read, replace, safe_path, timestamp
 from .store import encode
 
@@ -30,7 +31,14 @@ def evaluation(journal, state=None, items=None):
         state = journal.store.replay()[1]
     if items is None:
         items = journal.replay()[1]
-    return evaluate_automation(records(journal), state, items, now=utc_now())
+    saved = records(journal)
+    report = evaluate_automation(saved, state, items, now=utc_now())
+    providers = {(record["plan"]["id"], job["id"]): (job["provider"], job["model"])
+                 for record in saved for job in record["plan"]["jobs"]}
+    for plan in report["plans"]:
+        for job in plan["jobs"]:
+            job["provider"], job["model"] = providers[(plan["id"], job["id"])]
+    return report
 
 
 def public(journal, state, items):
@@ -152,7 +160,7 @@ def prepare_job(journal, operation):
     def check(state):
         job = authorize_job(plan, job_id, state, **approval(journal, record, state))
         config = journal.config()
-        require(job["provider"] != "codex-subscription" or config["allow_subscription"],
+        require(job["provider"] not in SUBSCRIPTION_PROVIDERS or config["allow_subscription"],
                 "Subscription execution is disabled")
         check_plan_capacity(plan, journal.replay()[1], config["limits"])
         return job

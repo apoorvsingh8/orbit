@@ -34,7 +34,7 @@ The Desktop sync view reports two signals with separate timestamps and freshness
 
 The local Codex App Server activity reader is opt-in and requires a compatible installed Codex CLI and a supported runtime with appropriate local permissions. It reads metadata without inference. The v0.5 unattended persisted-activity release gate and the separate native Desktop status gate remain open. Continuous observation depends on the configured source, supported host access, and fresh coverage of all registered threads.
 
-The service defaults to monitor-only with zero execution budgets. Running a worker requires execute mode, a supported provider, an unexpired approval, and sufficient workspace resources. Setup and the quickstart leave provider configuration to the operator.
+The service defaults to monitor-only with zero execution budgets. Running a worker requires execute mode, a supported provider, an unexpired approval, and sufficient workspace resources. Setup and the quickstart leave provider configuration to the operator. Codex and supported local model routes remain available. The Claude Code route uses an existing first-party Claude Max login through the locally installed CLI.
 
 ## Documentation
 
@@ -42,6 +42,7 @@ The service defaults to monitor-only with zero execution budgets. Running a work
 - Read about durable state, claims, and evidence in [architecture](docs/architecture.md).
 - Find service, recovery, and telemetry procedures in [operations](docs/operations.md).
 - Configure policies, acceptance checks, and repairs in [missions](docs/missions.md).
+- Set up the [Claude Code provider](docs/claude-code.md) and optional [workspace-local hook monitoring](docs/claude-monitoring.md).
 - Browse small starting points in [examples](examples/).
 - Run the offline suite with `sh scripts/test-offline.sh`. The [GitHub Actions example](docs/ci-example.yml) is an inactive reference configuration.
 

@@ -8,7 +8,10 @@ From the repository root on macOS or Linux, with Python 3.10 or newer, run:
 
 ```sh
 python3 -B examples/offline_mission.py
+python3 -B examples/offline_mission.py --provider claude
 ```
+
+The first command uses the Codex fixture. The second runs the same mission through the Claude Code fixture. Run either command to follow the walkthrough.
 
 The script creates a temporary workspace and prints the real CLI commands it runs. A scripted provider returns three synthetic answers through the CLI adapter. The example requires only Python and the local checkout. It uses a temporary home, a temporary executable directory, and its own workspace service configuration. To retain the outputs, publication receipts, policy, and fixture call log for inspection, run:
 
@@ -38,9 +41,13 @@ The policy allows one repair per job. Its per-turn estimate reserves 100 tokens,
 
 Use a JSON rule when output can vary within a structured contract. Use `{"type":"sha256","expected":"…"}` when you already know the exact result bytes. A JSON field's type alone does not establish factual correctness. Here the rule includes an exact expected count, and the tutorial independently recomputes that count from the CSV. The scripted provider does not read the CSV or reason over it. For an actual isolated worker, place authorized input data in the authored instruction or supply it through a verified predecessor output.
 
+### Select a subscription provider
+
+Use `codex-subscription` for the supported Codex route or `claude-subscription` for an eligible local Claude Code Max login. Select the exact model and a compatible registered worker before compiling the mission. Provider and model changes require a new proposal and approval. The offline inventory example uses a fixture and does not require either account. For an isolated Claude workspace, follow the [Claude Code guide](claude-code.md).
+
 ## 2. Create and review the proposal
 
-The following commands show the task setup that the example performs, with `project-os` standing for the CLI launcher. The runnable script uses `python3 -B -m project_os` with a fresh root and its fixture provider.
+The following commands show the task setup that the example performs, with `project-os` standing for the CLI launcher. The runnable script exercises the same CLI with a fresh root and its selected fixture provider. The sample policy file contains the default Codex fixture settings. Claude fixture mode supplies its own exact provider, model, and worker in the temporary workspace.
 
 ```sh
 project-os --root "$workspace" init workshop
