@@ -15,6 +15,7 @@ from test_candidate import CandidateFixture
 import test_v18_accept_browser as browser_fixture
 import test_v18_accept_workspace as workspace_fixture
 from test_orbit_install import ENABLED
+from test_orbit_visual_policy import SURFACE_PROBES, with_visual_policy
 
 
 ORBIT_CONTROLS = r"""
@@ -103,21 +104,41 @@ KEEL_VISUAL = r"""
     assert.deepEqual(policy.get('base-uri'), ["'none'"], 'Base URL changes must stay disabled');
 
     const bodyFits = 'document.documentElement.scrollWidth <= innerWidth + 2';
-    for (const width of [1440, 360]) {
-      await send('Emulation.setDeviceMetricsOverride', {width, height: 900, deviceScaleFactor: 1, mobile: false});
-      await waitFor(`innerWidth === ${width} && ${bodyFits} && Boolean(${themeButton})`, 'theme control fits viewport');
-      const bounds = await evaluate(`(() => {
-        const rect = ${themeButton}.getBoundingClientRect();
-        return {left: rect.left, right: rect.right, width: rect.width, height: rect.height};
-      })()`);
-      assert(bounds.left >= 0 && bounds.right <= width + 1 && bounds.width >= 24 && bounds.height >= 24,
-        'Theme control needs a usable target in both layouts');
+    for (const modeTheme of ['dark', 'light']) {
+      if (modeTheme === 'light') await toggleTheme();
+      await waitFor(`${theme} === '${modeTheme}' && ${scheme} === '${modeTheme}'`, `rendered ${modeTheme} theme`);
+      for (const width of [1440, 360]) {
+        await send('Emulation.setDeviceMetricsOverride', {width, height: 900, deviceScaleFactor: 1, mobile: false});
+        await waitFor(`innerWidth === ${width} && ${bodyFits} && Boolean(${themeButton})`,
+          `theme control fits ${modeTheme} at ${width}px`);
+        const bounds = await evaluate(`(() => {
+          const rect = ${themeButton}.getBoundingClientRect();
+          return {left: rect.left, right: rect.right, width: rect.width, height: rect.height};
+        })()`);
+        assert(bounds.left >= 0 && bounds.right <= width + 1 && bounds.width >= 24 && bounds.height >= 24,
+          'Theme control needs a usable target across screen sizes');
+        if (sampleData.evidence) {
+          const screen = await send('Page.captureScreenshot', {format: 'png', fromSurface: true});
+          const name = `${mode}-${modeTheme}-${width}.png`;
+          require('node:fs').writeFileSync(require('node:path').join(sampleData.evidence, name),
+            Buffer.from(screen.data, 'base64'));
+        }
+      }
     }
 """
 
 
+def evidence_fixture():
+    target = os.environ.get("PROJECT_OS_ORBIT_SCREENSHOT_DIR")
+    if not target:
+        return "{}"
+    return json.dumps({"evidence": str(Path(target).resolve(strict=True))})
+
+
 def keel_actions(actions):
-    return actions + KEEL_VISUAL if os.environ.get("PROJECT_OS_ORBIT_KEEL") == "1" else actions
+    if os.environ.get("PROJECT_OS_ORBIT_KEEL") != "1":
+        return actions
+    return with_visual_policy(actions + KEEL_VISUAL, SURFACE_PROBES)
 
 
 @unittest.skipUnless(ENABLED and os.environ.get("PROJECT_OS_ORBIT_CHROMIUM"),
@@ -129,7 +150,7 @@ class OrbitBrowser(workspace_fixture.InstalledWorkspace):
         self.assertTrue(node, "Rendered acceptance requires Node.js 22 or newer")
         driver = browser_fixture.workspace_driver(keel_actions(ORBIT_CONTROLS))
         run = subprocess.run(
-            [node, "-e", driver, str(browser), str(self.base / "Browser Profile"), self.origin, "{}", "orbit"],
+            [node, "-e", driver, str(browser), str(self.base / "Browser Profile"), self.origin, evidence_fixture(), "orbit"],
             env=self.env, cwd=self.base, capture_output=True, text=True, timeout=60,
         )
         self.assertEqual(run.returncode, 0, run.stderr)
@@ -187,7 +208,7 @@ class OrbitMonitor(CandidateFixture):
             driver = browser_fixture.workspace_driver(keel_actions(ORBIT_MONITOR)).replace(
                 r"^http:\/\/127", r"^https:\/\/127", 1)
             run = subprocess.run(
-                [node, "-e", driver, str(browser), str(self.base / "Monitor Browser"), origin, "{}", "orbit-monitor"],
+                [node, "-e", driver, str(browser), str(self.base / "Monitor Browser"), origin, evidence_fixture(), "orbit-monitor"],
                 env=self.env, cwd=self.base, capture_output=True, text=True, timeout=60,
             )
             self.assertEqual(run.returncode, 0, run.stderr)

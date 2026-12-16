@@ -1,0 +1,199 @@
+"""Browser-side style and interaction predicates for the bounded Orbit controls."""
+
+import os
+
+
+EDGE_AUDIT = r"""
+    await send('DOM.enable');
+    await send('CSS.enable');
+    function collectStyles(root, controls) {
+      const auditStyles = {
+        visible(node) {
+          const {width, height} = node.getBoundingClientRect();
+          return width > 0 && height > 0 && getComputedStyle(node).visibility === 'visible';
+        },
+        painted(color) {
+          return Boolean(color && color !== 'transparent' && !/^rgba\(.*[, /]0\s*\)$/.test(color));
+        },
+        border(style, side) {
+          return !['none', 'hidden'].includes(style['border' + side + 'Style'])
+            && this.painted(style['border' + side + 'Color']) ? parseFloat(style['border' + side + 'Width']) : 0;
+        },
+        scope(node) {
+          return node.id ? '#' + node.id : `${node.tagName.toLowerCase()}.${Array.from(node.classList).join('.')}`;
+        },
+        rail(style, height) {
+          const left = this.border(style, 'Left'), right = this.border(style, 'Right');
+          if (left > right || (left && right && style.borderLeftColor !== style.borderRightColor
+            && style.borderLeftColor !== style.borderTopColor && style.borderLeftColor !== style.borderBottomColor)) {
+            return 'left-only border';
+          }
+          const layers = style.boxShadow.match(/(?:[^,()]|\([^)]*\))+/g) || [];
+          if (height >= 24 && layers.some(layer => {
+            const [x, y = 0] = (layer.match(/-?[\d.]+px/g) || []).map(parseFloat);
+            return /\binset\b/.test(layer) && x > 0 && Math.abs(y) <= 1;
+          })) return 'offset inset rail';
+          return '';
+        },
+        leftPseudo(style, box) {
+          if (['none', 'normal'].includes(style.content) || style.display === 'none') return '';
+          const abs = ['absolute', 'fixed'].includes(style.position);
+          const width = parseFloat(style.width), height = parseFloat(style.height), left = parseFloat(style.left);
+          const edge = abs && Number.isFinite(left) && Math.abs(left) <= 2;
+          const narrow = Number.isFinite(width) && width <= 10;
+          const heightRatio = height / box.height;
+          if (edge && narrow && height >= 22 && heightRatio >= .35
+            && (this.painted(style.backgroundColor) || style.backgroundImage !== 'none'
+              || this.border(style, 'Left') || this.border(style, 'Right'))) return 'left-pinned pseudo rail';
+          return '';
+        },
+        bound(node) {
+          const style = getComputedStyle(node);
+          if (['Left', 'Right', 'Top', 'Bottom'].every(side => this.border(style, side) > 0)) return true;
+          let parent = node.parentElement;
+          let surface;
+          while (parent && !surface) {
+            const paint = getComputedStyle(parent).backgroundColor;
+            if (this.painted(paint)) surface = paint;
+            parent = parent.parentElement;
+          }
+          return this.painted(style.backgroundColor) && style.backgroundColor !== surface && parseFloat(style.paddingInlineStart) >= 4;
+        },
+        chevron(node) {
+          const style = getComputedStyle(node);
+          if (style.display === 'list-item' &&
+              (style.listStyleType !== 'none' || !['normal', 'none', '""'].includes(getComputedStyle(node, '::marker').content))) {
+            return true;
+          }
+          if (style.backgroundImage !== 'none' && style.backgroundRepeat.split(',').every(value => value.trim() === 'no-repeat')
+            && style.backgroundSize !== 'auto') return true;
+          return ['::before', '::after'].some(pseudo => {
+            const glyph = getComputedStyle(node, pseudo);
+            return !['normal', 'none'].includes(glyph.content)
+              && (glyph.content !== '""' || glyph.transform !== 'none' || glyph.maskImage !== 'none'
+                || glyph.backgroundImage !== 'none' || this.border(glyph, 'Bottom') > 0 || this.border(glyph, 'Right') > 0);
+          }) || Boolean(node.querySelector('svg, [class*="chevron"]'));
+        },
+        gather(root, controls) {
+          const problems = [];
+          const all = [root, ...root.querySelectorAll('*')].filter(node => this.visible(node));
+          for (const node of all) {
+            const bounds = node.getBoundingClientRect();
+            const pattern = [
+              this.rail(getComputedStyle(node), bounds.height),
+              this.leftPseudo(getComputedStyle(node, '::before'), bounds),
+              this.leftPseudo(getComputedStyle(node, '::after'), bounds)
+            ].filter(Boolean);
+            if (pattern.length) problems.push([this.scope(node), ...pattern]);
+          }
+          for (const control of controls ? all.filter(node => node.matches(controls)) : []) {
+            if (!this.visible(control) || control.matches(':disabled')) continue;
+            if (!this.bound(control)) problems.push([this.scope(control), 'no visible control boundary']);
+            if (control.tagName === 'SUMMARY' && !this.chevron(control)) {
+              problems.push([this.scope(control), 'disclosure has no state chevron']);
+            }
+          }
+          return {visited: all.length, problems};
+        }
+      };
+      return auditStyles.gather(root, controls);
+    }
+
+    const browserAudit = `(${collectStyles.toString()})`;
+
+    async function checkEdges(label, root = 'body',
+        controls = 'nav a, summary, select, button, input[type="password"]') {
+      const result = await evaluate(`${browserAudit}(document.querySelector(${JSON.stringify(root)}),
+        ${JSON.stringify(controls)})`);
+      assert(result.visited > 0, `Nothing rendered for ${label}`);
+      assert.deepEqual(result.problems, [], `Computed boundaries at ${label}`);
+    }
+
+    async function checkControlStates(selector, label) {
+      const {root} = await send('DOM.getDocument');
+      const {nodeId} = await send('DOM.querySelector', {nodeId: root.nodeId, selector});
+      assert(nodeId, `There's no ${label} control`);
+      const states = [['hover'], ['focus', 'focus-visible'], ['active']];
+      for (const forcedPseudoClasses of states) {
+        await send('CSS.forcePseudoState', {nodeId, forcedPseudoClasses});
+        try {
+          await checkEdges(`${label}: ${forcedPseudoClasses.join('+')}`, selector, 'button, select, summary, nav a, input');
+          if (forcedPseudoClasses.includes('focus-visible')) {
+            const outline = await evaluate(`(() => {
+              const style = getComputedStyle(document.querySelector(${JSON.stringify(selector)}));
+              return {width: parseFloat(style.outlineWidth), style: style.outlineStyle, color: style.outlineColor};
+            })()`);
+            assert(outline.width > 0 && outline.style !== 'none' && outline.color !== 'transparent' && !/^rgba\(.*[, /]0\s*\)$/.test(outline.color),
+              `${label} needs a visible keyboard focus outline`);
+          }
+        } finally {
+          await send('CSS.forcePseudoState', {nodeId, forcedPseudoClasses: []});
+        }
+      }
+    }
+"""
+
+
+def with_visual_policy(actions, probes):
+    if os.environ.get("PROJECT_OS_ORBIT_BOUNDARIES") != "1":
+        return actions
+    return EDGE_AUDIT + actions + probes
+
+
+SURFACE_PROBES = r"""
+    const navRoutes = mode === 'orbit' ? await evaluate(`Array.from(document.querySelectorAll('#primary-nav a[href^="#"]'),
+      link => link.getAttribute('href').slice(1)).filter((route, index, routes) => routes.indexOf(route) === index)`) : [];
+    if (mode === 'orbit') assert(navRoutes.length >= 24, 'Existing Orbit screens must remain reachable');
+
+    async function checkDashboardRoutes(visualMode, width) {
+      for (const route of [...navRoutes, 'settings/subscriptions']) {
+        await evaluate(`location.hash = ${JSON.stringify(route)}`);
+        const active = JSON.stringify('#' + route.split('/')[0]);
+        await waitFor(`Array.from(document.querySelectorAll('#primary-nav [aria-current="page"]'))
+          .some(node => node.getAttribute('href') === ${active})`, 'active route: ' + route);
+        await checkEdges(`dashboard ${route} ${visualMode} ${width}`);
+      }
+      await evaluate("location.hash = 'workspace'");
+      await waitFor("document.querySelector('#workspace-v18')?.getClientRects().length > 0", 'workspace restored');
+    }
+
+    for (const visualMode of ['light', 'dark']) {
+      if (await evaluate('document.documentElement.dataset.theme') !== visualMode) {
+        await evaluate('document.querySelector("#theme-toggle").click()');
+      }
+      for (const width of [1440, 360]) {
+        await send('Emulation.setDeviceMetricsOverride', {width, height: 900, deviceScaleFactor: 1, mobile: false});
+        await waitFor(`innerWidth === ${width} && document.documentElement.dataset.theme === '${visualMode}'`,
+          'visual-policy viewport and theme ready');
+        if (mode === 'orbit' && width === 360 &&
+            await evaluate("document.querySelector('#mobile-nav-toggle')?.getAttribute('aria-expanded') !== 'true'")) {
+          await evaluate('document.querySelector("#mobile-nav-toggle")?.click()');
+        }
+        if (mode === 'orbit') {
+          await waitFor("document.querySelector('#primary-nav a[aria-current=page]')?.getClientRects().length > 0",
+            'the selected sidebar link is visible after changing viewports');
+        }
+        await checkEdges(`${mode} ${visualMode} ${width}`);
+        if (mode === 'orbit') {
+          await checkControlStates('#primary-nav a[aria-current="page"]', 'selected navigation');
+          if (width === 360 && await evaluate("Boolean(document.querySelector('#mobile-nav-drawer')?.open)")) {
+            await evaluate('document.querySelector("#close-nav-drawer").click()');
+            await waitFor("!document.querySelector('#mobile-nav-drawer').open", 'mobile drawer closed before checking main controls');
+          }
+          await checkControlStates('#theme-toggle', 'theme button');
+          await checkControlStates('#workspace-v18 select', 'workspace select');
+          await checkDashboardRoutes(visualMode, width);
+        } else {
+          await checkControlStates('#theme-toggle', 'theme button');
+          await checkControlStates('#unlock button', 'monitor Connect');
+          await evaluate(`(() => {
+            document.querySelector('#token').value = 'synthetic-invalid-visual-qa-token';
+            document.querySelector('#unlock').requestSubmit();
+          })()`);
+          await waitFor("document.querySelector('#message').innerText.includes('Could not connect')",
+            'the actual failed bearer request shows a safe monitor error');
+          await checkEdges(`monitor error ${visualMode} ${width}`);
+        }
+      }
+    }
+"""

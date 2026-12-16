@@ -127,7 +127,7 @@ function consoleCard(title, description) {
 
 function consoleAction(label, action, payload, {primary = false, disabled = false} = {}) {
   const state = currentConsole();
-  const button = element("button", label, primary ? "primary-button" : "");
+  const button = element("button", label, primary ? "primary-button" : "secondary-button");
   button.type = "button";
   button.disabled = disabled || !writeToken(state) || Boolean(state.pending || state.retry || state.hold);
   button.addEventListener("click", () => submitConsoleCommand(action, typeof payload === "function" ? payload() : payload));
@@ -156,7 +156,7 @@ function consoleStatus(state) {
 }
 
 function renderGoalComposer(state) {
-  const card = consoleCard("What do you want to accomplish?", "Describe the outcome and any constraints. You’ll review the plan before any work runs.");
+  const card = consoleCard("What do you want to accomplish?", "Review the plan before running it.");
   card.classList.add("goal-card");
   const form = element("form", null, "goal-form");
   const label = element("label", "Project goal");
@@ -232,7 +232,7 @@ function consoleRecord(title, description, chip) {
   content.append(element("h3", title));
   if (description) content.append(element("p", description, "subtle"));
   node.append(content);
-  if (chip) node.append(element("span", chip, "pill"));
+  if (chip) node.append(badge(chip, chip));
   return node;
 }
 
@@ -242,10 +242,13 @@ function consoleProjects() {
   card.append(consoleRows(projects.filter(({id}) => id), "No workspaces are available.", (row) => {
     const active = selectedProject ? row.id === selectedProject : row.host;
     const node = consoleRecord(row.label || row.name || row.id, row.host ? "Host workspace" : row.id);
-    const button = element("button", active ? "Current workspace" : "Open workspace");
-    button.disabled = active;
-    button.addEventListener("click", () => switchProject({target: {value: row.host ? "" : row.id}}));
-    node.append(button);
+    if (active) node.append(badge("current", "Current workspace"));
+    else {
+      const button = element("button", "Open workspace", "secondary-button");
+      button.type = "button";
+      button.addEventListener("click", () => switchProject({target: {value: row.host ? "" : row.id}}));
+      node.append(button);
+    }
     return node;
   }));
   return card;
@@ -332,7 +335,7 @@ function consoleTaskGraph(tasks) {
 }
 
 function consoleCapabilityCard(state) {
-  const card = consoleCard("Coding tools", "Preferences guide setup. Execution requires separate approval.");
+  const card = consoleCard("Coding tools", "Execution requires approval.");
   const record = onboarding.record;
   if (!selectedProject && record) {
     const active = list(record.routes).filter((row) => row.selected && row.plan !== "none");
@@ -400,7 +403,7 @@ function renderCommandCenter(page) {
   if (["marketplace", "portfolio", "review"].includes(page)) children.push(consoleStatus(state));
   if (page === "overview") {
     if (state.data) {
-      const welcome = consoleCard("Plan your next outcome", "Describe a goal, review the proposed work, and follow it through to evidence.");
+      const welcome = consoleCard("Plan your next outcome", "Draft a workflow for review.");
       welcome.classList.add("console-welcome");
       welcome.append(pageLink("Open Orchestrator", "#orchestrator", "console-primary-link"));
       const stats = element("div", null, "console-metrics");
@@ -521,7 +524,7 @@ function consoleForm(state, action, label, fields, payload = (input) => input) {
 }
 
 function disclosed(title, child) {
-  const node = element("details");
+  const node = element("details", null, "console-disclosure");
   node.append(element("summary", title), child);
   return node;
 }
@@ -649,14 +652,14 @@ function renderCapabilities(state) {
     ...renderToolPermissions(state)
   ];
   const cards = Object.entries(available.providers).map(([provider, inventory]) => {
-    const card = consoleCard(provider === "claude" ? "Claude Code integrations" : "Codex integrations", "Showing workspace declarations and current opt-in observations.");
+    const card = consoleCard(provider === "claude" ? "Claude Code integrations" : "Codex integrations", "Declared and observed integrations.");
     card.append(consoleRows(list(inventory.items), "No integrations are visible from the current discovery sources.", renderDiscoveredItem));
     card.append(renderDiscoverySources(state, provider, inventory));
     return card;
   });
   const options = list(available.routes).flatMap((route) => list(route.workers)).map(({provider}) => [provider, provider]);
   if (options.length) {
-    const card = consoleCard("Check provider metadata", "This check uses the workspace’s provider controls. It may contact a configured provider to verify readiness.");
+    const card = consoleCard("Check provider metadata", "May contact the selected provider to check readiness.");
     card.append(consoleForm(state, "capabilities.probe", "Check metadata", [
       {id: "provider", label: "Provider", options, value: options[0][0]},
       {id: "model", label: "Exact model", maxLength: 150}
@@ -669,7 +672,7 @@ function renderCapabilities(state) {
 }
 
 function lifecyclePanels(state) {
-  const card = consoleCard("Workspace tools", "Inspect this workspace or create a local backup.");
+  const card = consoleCard("Workspace tools");
   card.append(consoleAction("Run diagnostics", "lifecycle.diagnostics", {}), consoleStatus(state));
   const report = recentCommand(state, "lifecycle.diagnostics");
   if (report) {
@@ -692,7 +695,7 @@ function lifecyclePanels(state) {
   ])));
   const handoff = recentCommand(state, "lifecycle.handoff.export");
   if (handoff) card.append(consoleFields(handoff, [["path", "Handoff"]]));
-  const templates = consoleCard("Project brief template", "Applying a template preserves any existing brief.");
+  const templates = consoleCard("Project brief template", "Keeps your existing brief.");
   templates.append(consoleAction("List templates", "lifecycle.templates.list", {}));
   const choices = list(recentCommand(state, "lifecycle.templates.list")?.templates);
   if (choices.length) templates.append(consoleForm(state, "lifecycle.templates.apply", "Apply template", [
@@ -704,15 +707,17 @@ function lifecyclePanels(state) {
 }
 
 function renderConsoleSettings(state) {
-  const card = consoleCard("Execution and workspace settings", "Review authority, provider readiness, and budget records.");
+  const card = consoleCard("Execution and workspace settings");
   const links = element("div", null, "console-actions");
-  links.append(pageLink("Execution authority", "#inbox"), pageLink("Provider readiness", "#capabilities"), pageLink("Usage and budgets", "#budgets"));
+  links.append(pageLink("Execution approvals", "#inbox", "secondary-link"),
+    pageLink("Provider readiness", "#capabilities", "secondary-link"),
+    pageLink("Budgets", "#budgets", "secondary-link"));
   card.append(links);
-  const authority = consoleCard("Execution authority", "Inspect the current policy before deciding whether to allow fixture work.");
+  const authority = consoleCard("Execution authority");
   authority.append(consoleAction("Show authority and usage", "governance.status", {}), consoleStatus(state));
   const report = recentCommand(state, "governance.status");
   const savedPolicy = recentCommand(state, "governance.policy");
-  if (savedPolicy) authority.append(element("p", "Execution policy saved. Show authority and usage to refresh the limits.", "subtle"));
+  if (savedPolicy) authority.append(element("p", "Policy saved. Refresh authority and usage to see limits.", "subtle"));
   if (report) {
     authority.append(consoleFields(report.policy, [["mode", "Policy mode"], ["max_dispatches", "Dispatch limit"]]));
     const limits = report.policy?.limits;
@@ -778,7 +783,7 @@ function renderPlanRuns(state, plan) {
 }
 
 function renderDeliverables(state) {
-  const card = consoleCard("Plan artifacts", "Each receipt identifies the file, run, and verification checks.");
+  const card = consoleCard("Plan artifacts");
   const artifacts = planCollection(state).flatMap((plan) =>
     list(plan.jobs).filter((job) => job.receipt).map(({id, receipt}) => ({plan, jobId: id, receipt})));
   card.append(consoleRows(artifacts, "No plan artifact has been verified yet.", ({plan, jobId, receipt}) => {
@@ -838,7 +843,7 @@ function grantRecord(state, grant) {
 
 function renderInbox(state) {
   const governance = consoleSection(state, "governance");
-  const grants = consoleCard("Execution decisions", "Inspect each grant’s plan digest, worker, model, target, and limits before approving.");
+  const grants = consoleCard("Execution decisions", "Review scope and limits before approving.");
   const allGrants = list(governance?.approvals);
   const focused = location.hash.slice("#inbox/".length);
   const selected = allGrants.find((grant) => encodeURIComponent(grant.id) === focused);
@@ -858,7 +863,7 @@ function renderInbox(state) {
   questions.append(disclosed("Record a project question", consoleForm(state, "governance.question", "Add question", [
     {id: "question", label: "Question", multiline: true, maxLength: 1000}
   ], (values) => ({id: `question-${crypto.randomUUID()}`, ...values}))));
-  const updates = consoleCard("Run notifications", "Recorded terminal outcomes and recovery signals.");
+  const updates = consoleCard("Run notifications");
   const notifications = recentCommand(state, "parallel.notifications");
   updates.append(consoleAction("Show run notifications", "parallel.notifications", {limit: 25}));
   if (notifications) {
@@ -871,7 +876,7 @@ function renderInbox(state) {
 
 function renderKnowledge(state) {
   const memory = consoleSection(state, "memory");
-  const card = consoleCard("Search project knowledge", "Search approved workspace records. Results show their source when one is available.");
+  const card = consoleCard("Search project knowledge", "Search approved records and sources.");
   if (memory?.available) {
     card.append(consoleFields(memory, [["active", "Active records"], ["proposed", "Proposed decisions"]]));
   }
@@ -911,7 +916,7 @@ function renderExecutionAuthorization(state, plan) {
     payload.plan_id === plan.id && list(result?.jobs).every(({scope}) => scope?.digest === plan.digest));
   const execution = list(consoleSection(state, "parallel")?.executions).find((record) =>
     record.id === plan.id && record.digest === plan.digest);
-  if (plan.status === "completed") return consoleCard("Execution complete", "Open Deliverables to review the verification receipt.");
+  if (plan.status === "completed") return consoleCard("Execution complete", "See the receipt in Deliverables.");
   if (!preview) {
     card.append(consoleAction("Review execution scope", "parallel.preview", {plan_id: plan.id}, {primary: true}),
       pageLink("Check execution policy in Settings", "#settings"));
@@ -968,7 +973,7 @@ function plannedTaskRows(state) {
 }
 
 function renderExecutionMetrics(state) {
-  const card = consoleCard("Execution activity", "Get recorded metrics for today in UTC.");
+  const card = consoleCard("Execution activity", "Today in UTC.");
   card.append(consoleAction("Show daily metrics", "parallel.summary", {timezone: "UTC"}), consoleStatus(state));
   const result = recentCommand(state, "parallel.summary");
   if (result) {

@@ -37,7 +37,7 @@ function catalogSearch(items, title, render, keywords) {
 
 function renderV17Marketplace(state) {
   const projection = catalogProjection(state, "integrations");
-  const card = consoleCard("Registered connectors", "Review available connectors and the actions each supports.");
+  const card = consoleCard("Registered connectors");
   if (projection?.items.length) {
     card.append(...catalogSearch(projection.items, "Search connectors", (connector) =>
       renderV17Connector(state, connector), (connector) =>
@@ -45,7 +45,7 @@ function renderV17Marketplace(state) {
   } else card.append(catalogUnavailable(state, projection, "No connectors are available in this workspace."));
   if (projection) {
     card.append(disclosed("Register a local integration", catalogRegisterIntegration(state)), renderV17IntegrationMatch(state));
-    const catalog = consoleCard("Supported connector types", "The catalog lists reviewed staging requirements for each connector type.");
+    const catalog = consoleCard("Supported connector types");
     catalog.append(consoleAction("Load connector catalog", "integrations.catalog", {}));
     const entries = recentCommand(state, "integrations.catalog");
     if (entries) catalog.append(consoleRows(list(entries.items), "No connector types are published.", (entry) => {
@@ -91,7 +91,7 @@ function renderV17Connector(state, connector) {
 }
 
 function renderV17ExternalTool(state, connector) {
-  const panel = consoleCard("Exact invocation", "Review input against this integration’s pinned schema.");
+  const panel = consoleCard("Exact invocation", "Review inputs against the pinned schema.");
   panel.append(disclosed("View input schema", element("pre", JSON.stringify(connector.tool.input_schema, null, 2), "artifact-preview")));
   panel.append(consoleForm(state, ({input}, form) => {
     try {
@@ -126,7 +126,7 @@ function renderV17ExternalTool(state, connector) {
 }
 
 function renderV17IntegrationMatch(state) {
-  const card = consoleCard("Match an integration to a task", "Matching compares capability IDs and provider compatibility.");
+  const card = consoleCard("Match an integration to a task");
   card.append(consoleForm(state, "integrations.select", "Check compatible integrations", [
     {id: "task_id", label: "Task ID", maxLength: 80},
     {id: "capabilities", label: "Required capabilities, comma separated", maxLength: 400},
@@ -164,7 +164,7 @@ function catalogParseSchema(source) {
 }
 
 function catalogRegisterIntegration(state) {
-  const panel = consoleCard("Local manifest", "Use an existing workspace-relative file and its reviewed SHA-256. Registration only pins the file.");
+  const panel = consoleCard("Local manifest", "Enter a workspace-relative file and its reviewed SHA-256. Registration pins the file.");
   const form = consoleForm(state, (values, target) => {
     try {
       const {id, kind, path, sha256, capabilities, providers, name, input_schema, output_schema} = values;
@@ -200,7 +200,7 @@ function catalogRegisterIntegration(state) {
 
 function renderV17Portfolio(state) {
   const projection = catalogProjection(state, "portfolio");
-  const card = consoleCard("Enrolled projects", "Inspect enrolled projects and open the workspace that owns each record.");
+  const card = consoleCard("Enrolled projects");
   if (!projection?.items.length) {
     card.append(catalogUnavailable(state, projection, "No projects are enrolled."));
   } else {
@@ -229,7 +229,7 @@ function renderV17PortfolioProject(project) {
 }
 
 function renderV17Dependencies(state, projection) {
-  const card = consoleCard("Cross-project dependencies", "A dependency binds exact plan revisions and requires verified upstream evidence.");
+  const card = consoleCard("Cross-project dependencies", "Dependencies bind plan revisions and verified upstream evidence.");
   const options = [["", "Select an enrolled project"], ...projection.items.map((row) => {
     const id = row.id || row.project_id;
     return [id, row.title || row.label || id];
@@ -294,7 +294,7 @@ function renderV17Dependencies(state, projection) {
 }
 
 function renderV17PortfolioUsage(state, projection) {
-  const card = consoleCard("Shared capacity", "Shared limits sit above the grant and resource checks for each project.");
+  const card = consoleCard("Shared capacity", "Shared caps apply alongside project grants.");
   const metrics = [["cost_microusd", "Cost, µUSD"], ["tokens", "Tokens"], ["wall_seconds", "Time, seconds"], ["slots", "Worker slots"]];
   if (projection.shared) {
     for (const [key, title] of [["limits", "Limits"], ["used", "Used"], ["reserved", "Reserved"]]) {
@@ -319,7 +319,7 @@ function renderV17PortfolioUsage(state, projection) {
 
 function renderV17Intelligence(state) {
   const projection = catalogProjection(state, "intelligence");
-  const card = consoleCard("Project intelligence", "Search indexed workspace evidence and review its citations.");
+  const card = consoleCard("Project intelligence", "Search indexed evidence and citations.");
   if (!projection) {
     card.append(catalogUnavailable(state, null, ""));
     return [card];
@@ -346,7 +346,7 @@ function renderV17Intelligence(state) {
 }
 
 function renderIntelligenceAnalysis(state, projection) {
-  const card = consoleCard("Impact and context", "Inspect indexed relationships or prepare an exact reference pack for review.");
+  const card = consoleCard("Impact and context");
   const sources = projection.items.filter((row) => row.kind === "source" && row.status === "active");
   if (sources.length) card.append(consoleForm(state, "intelligence.impact", "Check source impact", [
     {id: "id", label: "Indexed source", options: [["", "Select a source"], ...sources.map((row) => [row.id, row.id])]}
@@ -375,7 +375,7 @@ function renderIntelligenceAnalysis(state, projection) {
 }
 
 function renderIntelligenceAuthoring(state, projection) {
-  const card = consoleCard("Index sources and decisions", "Indexed sources are pinned to their current content digest.");
+  const card = consoleCard("Index sources and decisions", "Source records bind the indexed digest.");
   const share = {id: "sharing", label: "Eligible for a separate cross-project share",
     options: [["local", "No"], ["eligible", "Yes"]], value: "local"};
   const activeSources = projection.items.filter((row) => row.kind === "source" && row.status === "active");

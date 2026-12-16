@@ -151,10 +151,12 @@ function renderAgentWorkspace(state, page) {
     const sidebar = element("aside", null, "workspace-sidebar");
     sidebar.setAttribute("aria-label", "Conversation list");
     const heading = element("h2", "Threads");
+    const threadHeader = element("div", null, "workspace-section-heading workspace-thread-header");
+    threadHeader.append(heading, pageLink("New workflow", "#orchestrator/new", "console-primary-link"));
     const listTools = element("div", null, "workspace-list-tools");
     const search = element("input");
     search.type = "search";
-    search.placeholder = "Title, worker, or thread ID";
+    search.placeholder = "Title or ID";
     search.maxLength = 120;
     search.value = client.query;
     const filter = v17Select(workspaceFilters);
@@ -175,7 +177,7 @@ function renderAgentWorkspace(state, page) {
     listTools.append(v17Labeled("Search threads", search), v17Labeled("Show", filter));
     const rows = element("div", null, "workspace-thread-list");
     const panes = element("div", null, "workspace-panes");
-    sidebar.append(heading, pageLink("New workflow", "#orchestrator/new", "console-primary-link"), listTools, rows);
+    sidebar.append(threadHeader, listTools, rows);
     shell.append(sidebar, panes);
     mount.replaceChildren(attention, shell);
     mount.parts = {state, attention, rows, panes, search, filter};
@@ -201,11 +203,18 @@ function renderAgentWorkspace(state, page) {
       button.type = "button";
       button.setAttribute("aria-pressed", String(client.selected.includes(row.id)));
       button.addEventListener("click", () => selectWorkspaceThread(state, row.id));
-      const meta = [v17Label(row.kind), row.attention ? "Needs input" : v17Label(row.status),
-        row.pinned ? "Pinned" : "", row.snoozed_until ? "Snoozed" : ""].filter(Boolean);
-      card.append(button, element("span", meta.join(" · "), "subtle"));
+      const body = element("div", null, "workspace-thread-text");
+      const meta = element("div", null, "workspace-thread-meta");
+      const needsInput = workspaceNeedsInput(row);
+      meta.append(element("span", v17Label(row.kind), "subtle"),
+        badge(needsInput ? "needs_input" : row.status, needsInput ? "Needs input" : v17Label(row.status)));
+      if (row.pinned) meta.append(badge("pinned", "Pinned"));
+      if (row.snoozed_until) meta.append(badge("snoozed", "Snoozed"));
+      body.append(button, meta);
+      card.append(body);
       if (client.selected.length && !client.selected.includes(row.id)) {
         const compare = action("Compare", () => selectWorkspaceThread(state, row.id, true));
+        compare.classList.add("compare-button");
         compare.setAttribute("aria-label", `Compare ${row.title || row.source_id || row.id}`);
         card.append(compare);
       }
@@ -255,35 +264,49 @@ function renderAgentWorkspace(state, page) {
     const signature = JSON.stringify([details, row, session, Boolean(state.pending || state.retry || state.hold), Boolean(writeToken(state))]);
     if (pane.key === signature || pane.contains(document.activeElement) && document.activeElement?.matches("textarea, input, select")
         && pane.key && writeToken(state)) continue;
+    const focusWasOnHeading = document.activeElement === pane.querySelector("h2");
+    const openSections = new Set([...pane.querySelectorAll(":scope > details[open] > summary")].map((summary) => summary.textContent));
     pane.key = signature;
     renderWorkspaceThread(state, pane, id, details, row, session);
+    for (const summary of pane.querySelectorAll(":scope > details > summary")) {
+      if (openSections.has(summary.textContent)) summary.parentElement.open = true;
+    }
+    if (focusWasOnHeading) pane.querySelector("h2")?.focus({preventScroll: true});
   }
 }
 
 function renderWorkspaceAttention(state, mount, rows) {
   const candidates = rows.filter(workspaceNeedsInput);
   const directRuns = new Set(candidates.filter((row) => row.inbox_kind === "workflow_question").map((row) => row.run_id));
-  const matching = workspacePriorityRows(candidates.filter((row) => row.kind !== "orchestrator" || !directRuns.has(row.source_id))).slice(0, 5);
+  const decisions = workspacePriorityRows(candidates.filter((row) => row.kind !== "orchestrator" || !directRuns.has(row.source_id)));
+  const matching = decisions.slice(0, 5);
   const connection = v17Client(state).connection;
-  const key = JSON.stringify([matching, Boolean(consoleSection(state, "subscriptions")), connection]);
+  const titles = new Map(rows.filter((row) => row.kind === "orchestrator").map((row) => [row.source_id, row.custom_title]));
+  const key = JSON.stringify([matching, decisions.length, [...titles], Boolean(consoleSection(state, "subscriptions")), connection]);
   if (mount.key === key) return;
   mount.key = key;
   const header = element("div", null, "workspace-section-heading");
-  header.append(element("h2", "Needs your input"), pageLink("Open decision inbox", "#inbox"));
-  if (consoleSection(state, "subscriptions")) header.append(pageLink("Subscription quotas", "#settings/subscriptions"));
-  const live = element("span", {live: "Live updates", connecting: "Connecting…", reconnecting: "Reconnecting", idle: "Saved state"}[connection], "subtle");
+  const title = element("h2", "Needs your input");
+  if (matching.length) title.append(badge("needs_input", String(decisions.length)));
+  const shortcuts = element("div", null, "workspace-actions");
+  shortcuts.append(pageLink("Open decision inbox", "#inbox", "secondary-link"));
+  if (consoleSection(state, "subscriptions")) shortcuts.append(pageLink("Subscription quotas", "#settings/subscriptions"));
+  const live = badge(connection, {live: "Live updates", connecting: "Connecting…", reconnecting: "Reconnecting", idle: "Saved state"}[connection]);
   live.setAttribute("role", "status");
-  header.append(live);
+  shortcuts.append(live);
+  header.append(title, shortcuts);
   const cards = element("div", null, "workspace-decision-cards");
   for (const row of matching) {
     const card = element("article", null, "workspace-decision");
     const open = workspaceThreadDestination(row, true);
-    card.append(action(row.title || row.source_id || row.id, () => selectWorkspaceThread(state, row.id)),
-      element("p", [v17Label(row.kind), v17Label(row.status)].filter(Boolean).join(" · "), "subtle"),
-      pageLink(open.label, open.url));
+    const decisionName = titles.get(row.run_id) || row.title || row.source_id || row.id;
+    const trigger = action(decisionName, () => selectWorkspaceThread(state, row.id));
+    trigger.classList.add("decision-title");
+    card.append(trigger, badge(row.status, row.inbox_kind === "workflow_question" ? "Workflow question" : v17Label(row.status)),
+      pageLink(open.label, open.url, "secondary-link"));
     cards.append(card);
   }
-  mount.replaceChildren(header, cards.childElementCount ? cards : element("p", "No decisions in the current workspace view.", "subtle"));
+  mount.replaceChildren(header, cards.childElementCount ? cards : element("p", "No open decisions.", "subtle"));
 }
 
 function workspaceThreadDestination(row, decide = false) {
@@ -303,6 +326,7 @@ function renderWorkspaceThread(state, pane, id, details, row, session) {
   const header = element("div", null, "workspace-section-heading");
   const title = element("h2", row?.title || row?.source_id || "Thread");
   title.tabIndex = -1;
+  pane.setAttribute("aria-label", title.textContent);
   header.append(title, action("Close thread", () => {
     const client = workspaceClient(state);
     client.selected = client.selected.filter((key) => key !== id);
@@ -321,7 +345,7 @@ function renderWorkspaceThread(state, pane, id, details, row, session) {
   if (row.activity_at) pane.append(element("p", `Activity ${at(row.activity_at)}`, "subtle"));
   if (row.snoozed_until) pane.append(element("p", `Snoozed until ${at(row.snoozed_until)}`, "subtle"));
   const links = element("div", null, "workspace-actions");
-  links.append(pageLink(destination.label, destination.url, "console-primary-link"));
+  links.append(pageLink(destination.label, destination.url, "secondary-link"));
   pane.append(links);
   if (details) {
     if (row.inbox_kind === "approval") {
@@ -337,7 +361,7 @@ function renderWorkspaceThread(state, pane, id, details, row, session) {
     }
     if (details.run) renderWorkspaceConversation(state, pane, details.run);
     else if (row.kind === "session") {
-      pane.append(element("p", "This view shows recorded worker activity and turn metadata.", "subtle"));
+      if (row.metadata_only) pane.append(element("p", "Observation only.", "subtle"));
       if (session) pane.append(disclosed("Worker controls and turns", renderV17SessionRow(state, session)));
     }
     const family = workspaceThreadTree(state, details);
@@ -402,28 +426,44 @@ function renderWorkspaceConversation(state, pane, run) {
   log.setAttribute("role", "log");
   log.setAttribute("aria-label", "Saved conversation messages");
   log.tabIndex = 0;
+  const input = list(run.questions).find((question) => question.status === "open");
+  let openQuestionId;
   for (const item of v17Messages(run)) {
     const message = element("article", null, "workspace-message");
     const author = item.author === "operator" ? "You" : item.author === "controller" ? "Orchestrator" : v17Label(item.author);
-    message.append(element("strong", author || "Recorded message"), element("p", item.text));
+    const content = element("p", item.text);
+    if (!openQuestionId && item.author === "controller" && item.text === input?.text) {
+      content.id = `workspace-question-${run.id}`;
+      openQuestionId = content.id;
+    }
+    message.append(element("strong", author || "Recorded message"), content);
     log.append(message);
   }
   if (log.childElementCount) {
-    pane.append(log);
+    const activity = element("section", null, "work-detail-group");
+    activity.setAttribute("aria-label", "Activity");
+    activity.append(element("h3", "Activity"), log);
+    pane.append(activity);
     log.scrollTop = log.scrollHeight;
   }
-  const input = list(run.questions).find((question) => question.status === "open");
-  if (input?.id) pane.append(consoleForm(state, "orchestrator.answer", "Send answer", [
-    {id: "answer", label: input.text || "Answer the open decision", multiline: true, maxLength: 4000}
-  ], ({answer}) => ({id: run.id, question_id: input.id, answer})));
+  if (input?.id) {
+    const form = consoleForm(state, "orchestrator.answer", "Send answer", [
+      {id: "answer", label: openQuestionId ? "Your answer" : input.text || "Your answer", multiline: true, maxLength: 4000}
+    ], ({answer}) => ({id: run.id, question_id: input.id, answer}));
+    if (openQuestionId) form.querySelector("textarea").setAttribute("aria-describedby", openQuestionId);
+    pane.append(form);
+  }
   if (run.attention) pane.append(renderV17Decision(state, run));
   const continuity = renderContinuityStatus(run);
   if (continuity) pane.append(continuity);
   if (run.policy && run.approval_digest) pane.append(disclosed("Review execution approval", renderV17PolicyReview(state, run)));
   if (run.proposal?.id || run.quality?.run_id) {
+    const evidence = element("section", null, "work-detail-group");
+    evidence.setAttribute("aria-label", "Evidence");
     const related = element("div", null, "workspace-actions");
     if (run.proposal?.id) related.append(pageLink("Review candidate diff", `#review/${encodeURIComponent(run.proposal.id)}`));
     if (run.quality?.run_id) related.append(pageLink("Review test evidence", `#review/${encodeURIComponent(run.proposal?.id || "")}/${encodeURIComponent(run.quality.run_id)}`));
-    pane.append(related);
+    evidence.append(element("h3", "Evidence"), related);
+    pane.append(evidence);
   }
 }

@@ -3,7 +3,7 @@
 function renderSubscriptionSettings(state) {
   const view = consoleSection(state, "subscriptions");
   if (!view || view.available === false) return [];
-  const card = consoleCard("Subscription quotas", "Review recorded evidence and choose how the workspace treats stale or unknown capacity.");
+  const card = consoleCard("Subscription quotas");
   card.id = "subscription-settings";
   const cards = element("div", null, "workspace-quota");
   for (const item of list(view.items)) {
@@ -68,7 +68,7 @@ function renderSubscriptionSettings(state) {
       ], (fields) => ({...fields, enabled: true})));
     card.append(disclosed("Refresh provider evidence", refresh));
   }
-  const continuity = consoleCard("Automatic continuity", "Continuity is off until you opt in while reviewing a workflow. Bind each alternate to an exact worker, model, and local subscription account.");
+  const continuity = consoleCard("Automatic continuity", "Opt in during workflow review. Bind each alternate to a worker, model, and local account.");
   continuity.append(pageLink("Open Orchestrator", "#orchestrator"));
   return [card, continuity];
 }
@@ -115,7 +115,7 @@ function createQuotaObservation(state) {
   const status = element("p", "", "subtle");
   status.setAttribute("role", "status");
   const submit = element("button", "Record quota snapshot", "primary-button");
-  form.append(element("p", "Manual snapshots help you track quota. Automatic switches require fresh provider evidence.", "subtle"),
+  form.append(element("p", "Automatic switches require fresh provider evidence.", "subtle"),
     v17Labeled("Provider", provider), v17Labeled("Local account ID", account),
     v17Labeled("Observation time (local)", observed), windows, add, submit, status);
   if (!v17ConversationIsWritable(state)) for (const control of form.querySelectorAll("input, select, button")) control.disabled = true;

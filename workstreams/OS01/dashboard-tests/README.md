@@ -68,3 +68,7 @@ Start a disposable Orbit install and open its loopback dashboard in Chrome.
 ## Keel theme smoke check
 
 Open a disposable dashboard and a dedicated monitor in separate fresh browser origins. Each starts in dark mode. Use the keyboard to select **Switch to light mode**, reload to confirm light persists, and switch back to dark. Verify the Orbit and Keel marks, Inter in the rendered interface, and requests for the font and theme assets from the same origin. Try a 320 CSS px viewport in both themes. Check the dashboard menu and Settings, and verify the monitor's Connect control remains 44 px high. Run `node --test workstreams/OS01/dashboard-tests/*.test.cjs` for dark default, persistence, accessible control labels, and the storage-denied fallback.
+
+## Component and concision pass
+
+In a disposable project with two sample workflows, use the keyboard to open a thread and compare the second. Verify that only true actions get button affordances, organizer disclosures stay open after pinning, and each answer field points to its own workflow question. Confirm a decision submitted from Workspace shows its saved answer. On Inbox or another operational page, open **Workspace health** with the keyboard and confirm the service and sync details are available. In Chrome at 320 CSS px, open the menu and select Settings. Confirm it closes, no route overflows horizontally, and theme choice survives reload. Check the isolated monitor at 360 CSS px.

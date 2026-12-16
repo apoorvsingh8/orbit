@@ -27,7 +27,8 @@ HTML = b"""<!doctype html>
       <span class="brand-type"><strong>Orbit</strong><small><img src="/keel.svg" width="15" height="15" alt="">by Keel Labs</small></span>
     </div>
     <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to light mode">
-      <span class="theme-icon" aria-hidden="true"></span><span class="theme-label">Light</span>
+      <svg class="theme-icon theme-icon-light" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 1.7v2m0 12.6v2M1.7 10h2m12.6 0h2M4.1 4.1l1.4 1.4m9 9 1.4 1.4m0-11.8-1.4 1.4m-9 9-1.4 1.4" stroke-linecap="round"/></svg>
+          <svg class="theme-icon theme-icon-dark" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M16.9 12.5A7.2 7.2 0 0 1 7.5 3.1 7.2 7.2 0 1 0 16.9 12.5Z"/></svg><span class="theme-label">Light</span>
     </button>
   </div>
   <h1>Project monitor</h1>
@@ -37,9 +38,9 @@ HTML = b"""<!doctype html>
   <input id="token" type="password" required autocomplete="off" spellcheck="false">
   <button type="submit">Connect</button>
 </form>
-<p id="message" role="status">Enter a monitoring token to view this workspace.</p>
+<p id="message" role="status"></p>
 <section id="snapshot" hidden>
-  <div class="heading"><h2 id="project"></h2><button id="disconnect" type="button">Disconnect</button></div>
+  <div class="heading"><h2 id="project"></h2><button id="disconnect" type="button" class="secondary-button">Disconnect</button></div>
   <dl>
     <div><dt>Mode</dt><dd id="mode"></dd></div>
     <div><dt>Pending approvals</dt><dd id="approvals"></dd></div>
@@ -58,7 +59,7 @@ HTML = b"""<!doctype html>
 CSS = b"""* { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; color: var(--ink); background: var(--ambient), var(--base); }
 main { max-width: 40rem; margin: 0 auto; padding: clamp(1rem, 5vw, 2rem); }
-header { border-bottom: 1px solid var(--line); margin-bottom: 1.35rem; }
+header { margin-bottom: 1.35rem; }
 .masthead { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 .brand { display: flex; align-items: center; gap: 6px; }
 .brand img { flex: none; }
@@ -66,7 +67,9 @@ header { border-bottom: 1px solid var(--line); margin-bottom: 1.35rem; }
 .brand strong { font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
 .brand small { display: flex; align-items: center; gap: 1px; color: var(--muted); font-size: 12px; }
 h1 { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -.025em; margin: 24px 0 16px; }
-form { display: grid; gap: .65rem; max-width: 28rem; }
+form { display: grid; gap: .65rem; max-width: 28rem; background: var(--surface); padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-card); }
+form button { justify-self: start; }
+#message:empty { margin: 0; }
 label { font-weight: 600; }
 input, button { font: inherit; border-radius: 8px; padding: 10px 14px; min-height: 44px; }
 input { width: 100%; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); }
@@ -75,8 +78,8 @@ button:hover { background: var(--primary-hover); }
 button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 .theme-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 7px; background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
 .theme-toggle:hover { background: var(--surface-hover); }
-.theme-icon { width: 13px; height: 13px; border: 2px solid currentColor; border-radius: 50%; }
-[data-theme="light"] .theme-icon { border-width: 0; box-shadow: inset 5px -2px currentColor; }
+.secondary-button { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
+.secondary-button:hover { background: var(--surface-hover); }
 #message { color: var(--muted); line-height: 1.625; }
 .heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; }
 h2 { overflow-wrap: anywhere; font-size: 16px; font-weight: 500; }
@@ -136,7 +139,7 @@ SCRIPT = b"""(() => {
       panel.hidden = false;
       timer = setTimeout(refresh, 15000);
     } catch {
-      if (request === active) reset("Monitoring is unavailable. Check access and reconnect.");
+      if (request === active) reset("Could not connect. Check your token and try again.");
     } finally {
       clearTimeout(timeout);
     }

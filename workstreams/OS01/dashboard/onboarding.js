@@ -177,7 +177,7 @@ function codingPlanForm(context) {
   const form = element("form", null, "settings-form");
   const fieldset = element("fieldset", null, "plan-fieldset");
   const legend = element("legend", "Coding plans");
-  fieldset.append(legend, element("p", "Select the plans you use with this workspace.", "subtle"));
+  fieldset.append(legend, element("p", "Choose your coding plans.", "subtle"));
   const choices = element("div", null, "plan-choices");
   const inputs = new Map();
 
@@ -311,7 +311,7 @@ function starterOverview() {
   const group = element("div", null, "starter-grid");
   const starter = element("section", null, "panel starter-primary");
   starter.append(element("h2", "Start with a task"),
-    element("p", "Tell your coding agent what you want to accomplish. Ask it to record the first task here so you can track it."));
+    element("p", "Ask your coding agent to record your first task."));
   const actions = element("div", null, "settings-actions");
   const prompt = "Use Orbit in the workspace we just set up. Ask what I want to accomplish, then record the first task and show it in the dashboard.";
   actions.append(copyRequest("Copy starter prompt", prompt, "Starter prompt copied."), pageLink("View tasks", "#tasks"));
@@ -327,7 +327,7 @@ function starterOverview() {
       choices.append(element("p", `Preferred plan · ${codingPlans[saved.preferred_worker][0]}`, "subtle"));
     }
   } else if (saved) {
-    choices.append(element("p", "None selected. You can start with a task and choose a plan later.", "subtle"));
+    choices.append(element("p", "No coding plans selected.", "subtle"));
   } else if (selectedProject) {
     choices.append(element("p", "Use this workspace’s own dashboard to manage its plans.", "subtle"));
   } else {

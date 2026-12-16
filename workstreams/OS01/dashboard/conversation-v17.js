@@ -274,7 +274,7 @@ function renderV17Conversation(state, page) {
     const heading = element("h2", title);
     heading.tabIndex = -1;
     group.append(heading);
-    if (active?.status) group.append(element("span", v17Label(active.status), "pill"));
+    if (active?.status) group.append(badge(active.status, v17Label(active.status)));
     const live = element("span", feedLabels[client.connection] || "Saved state", `v17-feed-state ${client.connection}`);
     live.setAttribute("role", "status");
     header.replaceChildren(group, live);
@@ -294,7 +294,7 @@ function renderV17Conversation(state, page) {
       if (bubble) parts.push(bubble);
     }
     if (!parts.length) {
-      const line = active ? "Saved conversation messages appear here." : "Tell Orbit what you want to accomplish. It will draft a workflow for you to review.";
+      const line = active ? "Saved conversation messages appear here." : "Describe the outcome you want to review.";
       parts.push(element("p", line, "v17-empty-message subtle"));
     }
     log.replaceChildren(...parts);
@@ -445,6 +445,8 @@ function renderV17RunControls(state, run) {
   if (list(run.requirements).length) summary.append(disclosed("Reviewed requirements",
     consoleRows(run.requirements, "", (requirement) => element("p", requirement))));
   cards.push(summary);
+  const controls = renderV17RunActions(state, run);
+  if (controls.childElementCount) cards.push(controls);
   if (list(run.tasks).length) cards.push(renderV17Team(run));
   const timeline = v17Client(state).runEvents.get(run.id);
   if (list(timeline?.items).length) {
@@ -467,8 +469,6 @@ function renderV17RunControls(state, run) {
       v17Label(receipt.status || receipt.outcome))));
     cards.push(card);
   }
-  const controls = renderV17RunActions(state, run);
-  if (controls.childElementCount) cards.push(controls);
   return cards;
 }
 
@@ -513,7 +513,7 @@ function renderV17RunActions(state, run) {
 }
 
 function renderV17Team(run) {
-  const card = consoleCard("Delegated work", "Dependencies and assigned roles from the current workflow.");
+  const card = consoleCard("Delegated work");
   const tasks = list(run.tasks);
   card.append(consoleRows(tasks, "The planner has yet to record tasks.", (task) => {
     const row = consoleRecord(task.title || task.id, [v17Label(task.role), task.worker].filter(Boolean).join(" · "), v17Label(task.status));
@@ -534,7 +534,7 @@ function v17BudgetFields(estimate) {
 
 function renderV17Timeline(state) {
   const client = v17Client(state);
-  const card = consoleCard("Live activity", "Project-scoped command updates from this connection.");
+  const card = consoleCard("Live activity");
   card.append(consoleRows(client.events, "No new commands observed in this view.", (row) => consoleRecord(
     v17Label(row.action.replaceAll(".", " · ")), `Seen ${at(row.observed)}`, v17Label(row.state))));
   return card;
@@ -566,9 +566,9 @@ function renderV17Sessions(state, page) {
         consoleRecord(row.id, [v17Label(row.provider), row.worker].filter(Boolean).join(" · "), v17Label(row.status))));
     return [card];
   }
-  if (!sessions.available) return [consoleCard("Sessions unavailable", "The server has no session catalog for this workspace.")];
+  if (!sessions.available) return [consoleCard("Sessions unavailable")];
 
-  const card = consoleCard("Project sessions", "Provider observations and managed turns have their own freshness and source.");
+  const card = consoleCard("Project sessions");
   const target = consoleRoutePart(1);
   const entries = target ? sessions.items.filter(({id}) => id === target) : sessions.items;
   if (target) card.append(pageLink("All sessions", "#sessions"));
@@ -579,38 +579,44 @@ function renderV17Sessions(state, page) {
     {id: "provider", label: "Observed provider", options: v17SessionProviders, value: "codex-subscription"},
     {id: "reference", label: "Provider session reference", maxLength: 80}
   ])));
-  const draft = consoleCard("Start a managed session", "Preview a bounded turn and obtain one execution grant before starting.");
+  const draft = consoleCard("Start a managed session", "Review the turn, then obtain a grant.");
   draft.append(disclosed("Preview a new session", renderV17SessionForm(state, "start")));
   return [consoleStatus(state), card, draft, ...renderV17SessionPreview(state), renderV17Timeline(state)];
 }
 
 function renderV17SessionRow(state, row) {
-  const card = consoleCard(row.id);
-  card.append(consoleFields(row, [["provider", "Provider"], ["model", "Model"], ["worker", "Worker"],
-    ["status", "State"], ["source", "Source"], ["freshness", "Freshness"], ["reason", "Reason"]]));
+  const card = consoleCard();
+  const header = element("div", null, "work-detail-heading");
+  header.append(element("h2", row.id), badge(row.status, v17Label(row.status) || "Unknown"));
+  card.append(header, consoleFields(row, [["provider", "Provider"], ["model", "Model"], ["worker", "Worker"],
+    ["source", "Source"], ["freshness", "Freshness"], ["reason", "Reason"]]));
   if (row.observed_at) card.append(element("p", `Observed ${at(row.observed_at)}`, "subtle"));
   if (list(row.capabilities).length) card.append(element("p", list(row.capabilities).map(v17Label).join(" · "), "subtle"));
   const turns = list(row.turns);
+  const controls = element("div", null, "work-detail-group");
+  controls.setAttribute("role", "group");
+  controls.setAttribute("aria-label", "Session controls");
   if (turns.length) {
     const timeline = consoleRows(turns, "", (turn) => consoleRecord(turn.id,
       [v17Label(turn.operation), turn.run_id, turn.reason].filter(Boolean).join(" · "), v17Label(turn.status)));
     card.append(disclosed("Recorded turns", timeline));
     const candidate = turns.findLast((turn) => turn.status === "completed" && (turn.result?.sha256 || turn.result?.candidate_sha256));
-    if (row.managed && candidate) card.append(disclosed("Preview a provider handoff", renderV17SessionForm(state, "handoff", row, candidate)));
+    if (row.managed && candidate) controls.append(disclosed("Preview a provider handoff", renderV17SessionForm(state, "handoff", row, candidate)));
   }
   if (!row.managed) return card;
   if (row.status === "idle" && list(row.capabilities).includes("resume")) {
-    card.append(disclosed("Preview a follow-up turn", renderV17SessionForm(state, "resume", row)));
+    controls.append(disclosed("Preview a follow-up turn", renderV17SessionForm(state, "resume", row)));
   }
   if (["idle", "running"].includes(row.status) && list(row.capabilities).some((cap) => cap.includes("steer"))) {
-    card.append(disclosed("Preview session steering", renderV17SessionForm(state, "steer", row)));
+    controls.append(disclosed("Preview session steering", renderV17SessionForm(state, "steer", row)));
   }
   if (["idle", "running", "starting"].includes(row.status) && list(row.capabilities).includes("cancel")) {
-    card.append(disclosed("Cancel managed session", consoleAction("Request cancellation", "sessions.cancel", {id: row.id})));
+    controls.append(disclosed("Cancel managed session", consoleAction("Request cancellation", "sessions.cancel", {id: row.id})));
   }
   if (["unconfirmed", "uncertain"].includes(row.status)) {
-    card.append(consoleAction("Reconcile session status", "sessions.recover", {id: row.id}));
+    controls.append(consoleAction("Reconcile session status", "sessions.recover", {id: row.id}));
   }
+  if (controls.childElementCount) card.append(controls);
   return card;
 }
 
@@ -675,7 +681,7 @@ function lastV17Suggestion(state, id) {
 function renderV17Policy(state, run, question) {
   const panel = element("div", null, "console-rows");
   const inspected = recentCommand(state, "repository.inspect");
-  panel.append(element("p", "Use a clean repository baseline, explicit relative file paths, and registered workers. Saving the scope creates an authorization review.", "subtle"));
+  panel.append(element("p", "Choose a clean baseline, files, and workers before approval.", "subtle"));
   if (!inspected || inspected.clean !== true || inspected.repository_id !== run.repository_id) {
     panel.append(consoleAction("Inspect repository baseline", "repository.inspect", {}));
     if (inspected?.clean === false) panel.append(element("p", "The repository has changes. Review the baseline before continuing.", "subtle"));
@@ -747,7 +753,7 @@ function renderV17Policy(state, run, question) {
   reviewer.value = inferred?.release_reviewer || "";
   const browser = createV17BrowserScenario(consoleSection(state, "quality")?.browser_configured === true, inferred?.browser);
   const release = element("div", null, "console-rows");
-  release.append(element("p", "An optional reviewer ID authorizes automatic merge after independent verification passes. Leave blank to review the exact candidate separately.", "subtle"),
+  release.append(element("p", "Enter a reviewer for automatic merge after checks pass. Leave blank for manual review.", "subtle"),
     v17Labeled("Automatic release reviewer ID (optional)", reviewer));
   const continuity = typeof createV18Continuity === "function" && consoleSection(state, "subscriptions")?.available !== false
     && consoleSection(state, "subscriptions")

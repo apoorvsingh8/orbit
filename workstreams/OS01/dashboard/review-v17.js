@@ -95,7 +95,7 @@ function reviewRepositoryProposal(state, entry) {
 
 function renderV17Repository(state) {
   const view = consoleSection(state, "repository");
-  const card = consoleCard("Repository review", "Compare the proposed diff with its exact baseline before deciding whether to apply it.");
+  const card = consoleCard("Repository review", "Check the diff against its baseline.");
   if (!view || view.available === false) {
     card.append(element("p", "The repository view is unavailable for this workspace.", "subtle"));
     return card;
@@ -156,7 +156,7 @@ function qualityReviewReceipt(receipt) {
 
 function renderV17Quality(state) {
   const view = consoleSection(state, "quality");
-  const card = consoleCard("Independent checks", "Preview an allowlisted check against selected files. A passing run still needs an acceptance verdict.");
+  const card = consoleCard("Independent checks", "Passing checks still need an acceptance verdict.");
   if (!view || view.available === false) {
     card.append(element("p", "The check registry is unavailable for this workspace.", "subtle"));
     return card;
@@ -279,7 +279,7 @@ function renderV17Review(state, page) {
 
 
 function renderHostedRepository(state, proposal) {
-  const panel = consoleCard("Private GitHub release", "These actions require a pinned private GitHub origin and explicit confirmation of the exact commit. Remote review records an existing independent approval and successful checks.");
+  const panel = consoleCard("Private GitHub release", "Confirm each action against the pinned private origin and exact commit. Remote review records independent approval and passing checks.");
   const published = proposal.publish;
   const github = proposal.github;
   const approvalCurrent = Date.parse(proposal.expires || proposal.approval?.expires) > Date.now();

@@ -229,7 +229,7 @@ function renderToolCard(state, tool) {
 }
 
 function renderWorkerMemory(state) {
-  const card = consoleCard("Worker memory", "A checkpoint gives one registered worker a reviewed snapshot of project knowledge.");
+  const card = consoleCard("Worker memory", "Share a reviewed checkpoint with one worker.");
   const workers = list(snapshot?.agents).map((worker) => [worker.id, worker.name || worker.id]);
   if (workers.length) {
     card.append(consoleForm(state, "memory.checkpoint", "Create worker checkpoint", [
@@ -333,7 +333,7 @@ function memoryReplan(plan, changedArtifact, descriptor) {
 }
 
 function renderNotificationSettings(state) {
-  const card = consoleCard("Notification delivery", "Send execution metadata or daily counts to a receiver you configure. Saving updates delivery settings. The background service sends eligible events.");
+  const card = consoleCard("Notification delivery", "The service sends selected events to your receiver.");
   const report = consoleSection(state, "notifications") || snapshot?.notifications || recentCommand(state, "parallel.notifications.configure");
   const statusLabels = {disabled: "Off", enabled: "On", configuration_unavailable: "Configuration unavailable"};
   if (report) {

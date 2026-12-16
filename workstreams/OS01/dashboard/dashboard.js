@@ -1,30 +1,30 @@
 "use strict";
 
 const pages = {
-  workspace: ["Agent workspace", "Follow your conversations, decisions, and delegated work in one place."],
-  overview: ["Home", "See what needs your attention and where work stands."],
-  orchestrator: ["Orchestrator", "Work through a goal, decisions, and evidence in one project conversation."],
-  portfolio: ["Portfolio", "Review progress and decisions across enrolled workspaces."],
-  sessions: ["Sessions", "See observed agent sessions, delegation, and activity."],
-  marketplace: ["Marketplace", "Discover integrations and inspect their authority before use."],
-  review: ["Review", "Inspect proposed changes and independent quality evidence."],
-  projects: ["Projects", "Open a workspace and review its latest status."],
-  agents: ["Agents", "Review assignments and observed activity."],
-  capabilities: ["Capabilities", "See available tools, setup, and execution eligibility."],
-  knowledge: ["Knowledge", "Find project records and their sources."],
-  inbox: ["Inbox", "Review decisions, blocked work, and recovery."],
-  deliverables: ["Deliverables", "Open recorded results, evidence, and release receipts."],
-  settings: ["Settings", "Review coding plans and local tool detection."],
-  missions: ["Missions", "Review approved scope, task dependencies, checks, and outcomes."],
-  tasks: ["Tasks", "Inspect assignments, dependencies, and task evidence."],
-  queue: ["Queue", "Inspect pending requests, dispatch status, and blocked reasons."],
-  automation: ["Automation", "Review plan approval, job readiness, and result metadata."],
-  activity: ["Agent activity", "Assignment heartbeats and the latest observed workstream status."],
-  desktop: ["Desktop sync", "Source health and observed state for registered chats."],
-  blockers: ["Blockers", "Review dependency waits, stale assignments, and open questions."],
-  recovery: ["Recovery", "Review advisory proposals and dispatches that need operator reconciliation."],
-  evidence: ["Evidence", "Task artifacts and recorded release receipts."],
-  budgets: ["Budgets", "Review usage and limits when the workspace provides budget data."]
+  workspace: ["Agent workspace"],
+  overview: ["Home"],
+  orchestrator: ["Orchestrator", "Plan, approve, and follow a workflow."],
+  portfolio: ["Portfolio", "Progress across enrolled workspaces."],
+  sessions: ["Sessions"],
+  marketplace: ["Marketplace", "Review integration access before use."],
+  review: ["Review", "Candidate changes and independent checks."],
+  projects: ["Projects"],
+  agents: ["Agents"],
+  capabilities: ["Capabilities"],
+  knowledge: ["Knowledge", "Search records and their sources."],
+  inbox: ["Inbox"],
+  deliverables: ["Deliverables"],
+  settings: ["Settings"],
+  missions: ["Missions"],
+  tasks: ["Tasks"],
+  queue: ["Queue"],
+  automation: ["Automation"],
+  activity: ["Agent activity"],
+  desktop: ["Desktop sync"],
+  blockers: ["Blockers"],
+  recovery: ["Recovery", "Proposals and dispatches that need reconciliation."],
+  evidence: ["Evidence"],
+  budgets: ["Budgets"]
 };
 const labels = {
   completed: "Completed", stale: "Stale heartbeat", assigned: "Assigned",
@@ -66,8 +66,17 @@ function action(label, handler) {
   return button;
 }
 
+const badgeTones = {
+  success: new Set(["active", "approved", "available", "completed", "connected", "current", "healthy", "live", "passed", "ready", "verified"]),
+  warning: new Set(["awaiting_review", "blocked", "clarifying", "held", "needs_input", "open", "paused", "pending", "stale", "uncertain"]),
+  danger: new Set(["denied", "error", "failed", "rejected", "revoked"]),
+  info: new Set(["assigned", "recorded", "running", "starting"])
+};
+
 function badge(key, label = labels[key] || text(key)) {
   const node = element("span", label, "pill");
+  const status = typeof key === "string" ? key.trim().toLowerCase().replace(/[ -]+/g, "_") : "";
+  node.dataset.tone = Object.keys(badgeTones).find((tone) => badgeTones[tone].has(status)) || "neutral";
   if (Object.hasOwn(labels, key)) node.classList.add(key);
   return node;
 }
@@ -635,26 +644,26 @@ function render() {
   const [title, description] = starter
     ? ["Welcome to Orbit", "Start with a task or review your coding plans."]
     : pages[page];
-  const tools = byId("tools-toggle");
-  tools.hidden = false;
-  byId("project-tools").hidden = tools.getAttribute("aria-expanded") !== "true";
+  orbitNavigation.updateCurrent(page);
   byId("page-title").textContent = title;
-  byId("page-description").textContent = description;
-  for (const link of document.querySelectorAll("nav a")) {
-    if (link.hash === `#${page}`) link.setAttribute("aria-current", "page");
-    else link.removeAttribute("aria-current");
-  }
+  const intro = byId("page-description");
+  intro.hidden = !description;
+  intro.textContent = description || "";
   byId("metrics").hidden = page !== "overview" || !snapshot || Boolean(starter);
   byId("task-panel").hidden = !["overview", "tasks"].includes(page) || !snapshot || Boolean(starter)
     || (page === "tasks" && consoleTaskView !== "list");
   const secondary = byId("secondary");
   secondary.replaceChildren();
-  if (simple) {
-    byId("service-status").hidden = true;
-    byId("host-sync").hidden = true;
-  } else {
+  const health = byId("workspace-health");
+  health.hidden = simple || !snapshot;
+  if (!health.hidden) {
     servicePanel();
     hostSyncPanel();
+    const service = snapshot.service;
+    byId("health-status").replaceChildren(...(service
+      ? [badge(service.status, serviceLabels[service.status] || displayState(service.status))]
+      : []));
+    health.hidden = byId("service-status").hidden && byId("host-sync").hidden;
   }
   renderOnboarding(page);
   renderCommandCenter(page);
@@ -828,26 +837,17 @@ byId("refresh").addEventListener("click", () => {
   loadOnboarding({reload: true, preserveDraft: true});
 });
 byId("project-select").addEventListener("change", switchProject);
-byId("tools-toggle").addEventListener("click", (event) => {
-  const toggle = event.currentTarget;
-  const open = toggle.getAttribute("aria-expanded") !== "true";
-  toggle.setAttribute("aria-expanded", String(open));
-  byId("project-tools").hidden = !open;
-});
 byId("detail").addEventListener("close", () => {
   detail = null;
   if (detailTrigger?.isConnected) detailTrigger.focus();
   else if (detailTrigger) byId("page-title").focus();
   detailTrigger = null;
 });
-byId("mobile-nav-toggle").addEventListener("click", (event) => {
-  const button = event.currentTarget;
-  button.setAttribute("aria-expanded", String(button.getAttribute("aria-expanded") !== "true"));
-});
+const orbitNavigation = createOrbitNavigation();
 window.addEventListener("hashchange", () => {
   if (route()[0] !== "knowledge") clearEvidenceViews(currentConsole());
   if (route()[0] !== "workspace") clearWorkspaceView(currentConsole());
-  byId("mobile-nav-toggle").setAttribute("aria-expanded", "false");
+  orbitNavigation.closeForNavigation();
   byId("status-filter").value = route()[1];
   byId("search").value = "";
   render();
