@@ -28,8 +28,10 @@
 .orbit-guide-progress [aria-current="step"] {
   color: var(--ink);
   font-weight: 700;
-  text-decoration: underline;
-  text-underline-offset: .4em;
+  padding-inline: 10px;
+  border-radius: 999px;
+  color: var(--success);
+  background: var(--success-tint);
 }
 .orbit-guide-project { font-weight: 700; overflow-wrap: anywhere; }
 .orbit-guide-choices { display: grid; gap: 8px; }

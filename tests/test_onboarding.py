@@ -55,6 +55,31 @@ class OnboardingTests(unittest.TestCase):
     def setup_project(self, *args):
         return self.run_cli(self.extraction / "setup.py", "--workspace", self.workspace, "--no-browser", *args)
 
+    def test_shared_installation_discovery(self):
+        self.setup_project("--project-id", "host", "--no-launch")
+        def setup(name, *flags):
+            return self.run_cli(self.install / "setup.py", "--workspace", self.fixture / name, "--no-launch",
+                                "--no-browser", *flags)["discovery"]["status"]
+        def projects(root, *args):
+            return self.run_cli(self.install / "orbit", "--root", root, "projects", *args)
+        child = self.fixture / "other"
+        self.assertEqual(setup("other"), "listed")
+        self.assertEqual(setup("private", "--standalone"), "standalone")
+        self.assertEqual(setup("private"), "standalone")
+        self.assertEqual(setup("duplicate", "--project-id", "other"), "conflict")
+        self.assertEqual([p["id"] for p in projects(self.workspace, "list")], ["other"])
+        self.assertEqual([p["id"] for p in projects(child, "list")], ["host"])
+        self.assertEqual(projects(self.fixture / "private", "list"), [])
+        self.assertEqual(projects(self.fixture / "duplicate", "list"), [])
+        self.assertEqual(projects(self.workspace, "select", "other")["root"], str(child))
+        projects(self.workspace, "remove", "other")
+        self.assertEqual(setup("other"), "listed")
+        self.assertEqual(projects(self.workspace, "list"), [])
+        self.assertEqual(len(projects(child, "list")), 1)
+        self.workspace.rename(self.fixture / "old-host")
+        self.setup_project("--project-id", "host", "--no-launch")
+        self.run_cli(self.install / "orbit", "--root", child, "projects", "select", "host", fail=True)
+
     def test_project_hub_keeps_work_separate(self):
         self.setup_project("--project-id", "host", "--no-launch")
         child = self.fixture / "other"

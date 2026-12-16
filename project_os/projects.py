@@ -48,7 +48,7 @@ def public(root):
 def monitor_enrollments(root, interval):
     registry = ProjectRegistry(root)
     results = []
-    for project in registry.list():
+    for project in registry.list(explicit_only=True):
         key = project["id"]
         if Path(project["root"]) == root:
             continue

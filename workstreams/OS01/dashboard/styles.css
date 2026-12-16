@@ -508,23 +508,40 @@ summary { overflow-wrap: anywhere; }
   }
 }
 
-/* Ordinary links use text treatment. Primary actions retain their button style. */
+/* Action links share button geometry. Inline references keep a lighter treatment. */
 main a[href]:not(.console-primary-link, .metric) {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   justify-self: start;
   width: fit-content;
   max-width: 100%;
-  min-height: 34px;
-  padding-block: 6px;
-  color: var(--accent);
+  min-height: 40px;
+  padding: 8px 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
   font-weight: 600;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, currentColor 62%, transparent);
-  text-underline-offset: .2em;
+  line-height: 1.35;
+  text-decoration: none;
   overflow-wrap: anywhere;
 }
-main a[href]:not(.console-primary-link, .metric):hover { text-decoration-color: currentColor; color: var(--ink); }
+main a[href]:not(.console-primary-link, .metric):hover { background: var(--surface-hover); }
+main p a[href]:not([class]) {
+  display: inline; padding: 0; border: none; color: var(--accent); background: transparent;
+}
+:is(.link-button, .secondary-button, .primary-button, .console-primary-link, .pill) {
+  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+  max-width: 100%; line-height: 1.35;
+}
+.pill { min-height: 24px; align-self: center; }
+.console-actions, .console-tabs, .work-detail-heading, .console-record, .workspace-actions, .record {
+  align-items: center;
+}
+:is(.console-actions, .console-tabs, .workspace-actions, .top-actions) > button,
+.project-control select { min-height: 40px; }
+details > summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 details > summary, #primary-nav .nav-toggle, #mobile-nav-toggle {
   min-height: 40px;
   padding: 8px 34px 8px 12px;
@@ -548,7 +565,7 @@ details[open] > summary, #primary-nav .nav-toggle[aria-expanded="true"], #mobile
 details[open] > summary { margin-bottom: 8px; }
 #primary-nav .nav-toggle { border: 0; background-color: transparent; color: var(--muted); }
 
-.work-detail-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 6px 12px; }
+.work-detail-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; }
 .work-detail-heading h2 { min-width: 0; overflow-wrap: anywhere; }
 .work-detail-group { display: grid; gap: 8px; min-width: 0; }
 .work-detail-group h3 { font-weight: 600; }
@@ -653,8 +670,6 @@ button[aria-disabled="true"] { opacity: .7; cursor: wait; }
 .workspace-control, .project-task { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
 .project-summary { display:grid; gap:12px; padding:20px; border:1px solid var(--line); border-radius:16px; background:var(--surface); overflow-wrap:anywhere; }
 .project-summary h2 { margin:0; font-size:20px; }
-.project-summary .secondary-link, .project-manage { display:inline-flex; align-items:center; min-height:36px; padding:6px 12px; border-radius:10px; border:1px solid var(--line); color:var(--ink); text-decoration:none; font-size:13px; }
-.project-summary .secondary-link:hover, .project-manage:hover { background:var(--surface); border-color:currentColor; }
 .project-task { border-top:1px solid var(--line); padding-top:12px; }
 .project-task button { margin-right:auto; text-align:left; overflow-wrap:anywhere; }
 .project-control, .project-task button { min-width:0; max-width:100%; }

@@ -888,6 +888,7 @@ render();
 refresh();
 readProjectDirectory();
 document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) readProjectDirectory();
   if (route()[0] === "workspace") {
     if (document.hidden) clearWorkspaceView(currentConsole());
     else { renderCommandCenter("workspace"); refreshWorkspaceThreads(currentConsole()); }
@@ -909,5 +910,8 @@ window.setInterval(() => {
 }, 2500);
 window.setInterval(() => {
   const interactiveFocus = document.activeElement?.matches(".content :is(button, input, textarea, select, summary, a), #project-select");
-  if (!document.hidden && !byId("detail").open && !interactiveFocus) refresh();
+  if (!document.hidden && !byId("detail").open && !interactiveFocus) {
+    if (selectedProject) readProjectDirectory();
+    refresh();
+  }
 }, 15000);

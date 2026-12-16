@@ -108,6 +108,7 @@ option { background-color: var(--surface); color: var(--ink); }
 
 @supports (appearance: base-select) {
   select, ::picker(select) { appearance: base-select; }
+  select { display: inline-flex; align-items: center; }
   select::picker-icon { display: none; }
   ::picker(select) {
     max-inline-size: calc(100vi - 24px);

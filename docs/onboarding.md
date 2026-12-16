@@ -140,7 +140,9 @@ See [troubleshooting](troubleshooting.md) for approval, agent, and verification 
 
 ## One dashboard for several projects
 
-Ask the agent to connect a second folder to the first project's dashboard. From the installed toolkit run `python3 setup.py --workspace SECOND --project-hub FIRST --no-launch --plans codex` with the second project's selected plans. Omit plans to preserve existing choices. Use separate folders and distinct project IDs. Refresh the original dashboard and choose the project in the header. Use `orbit --root FIRST projects overview` for task counts across all connected projects in chat. Tasks, approvals and worker settings stay with each folder. Use `orbit --root FIRST projects remove ID` to disconnect it without deleting its files.
+Use the same installed launcher for each project. For example, run `python3 setup.py --workspace SECOND --no-launch --plans codex` from your installation. Orbit adds the folder to a private installation catalog. Existing projects join when you rerun setup with the updated installer. No directory scan is needed. Use separate folders and unique project IDs. Check the setup receipt for conflicts. Nested folders stay separate.
+
+Choose a project from the header or ask your agent for `orbit --root FIRST projects overview`. Connected dashboards can access each project's controls. Projects keep separate task records and worker permissions. Automatic discovery never schedules background monitoring. Use `--standalone` to stay outside automatic discovery, and `--discover` to rejoin. Explicit links made using `--project-hub` or `projects add` remain independent. To hide a project from one dashboard use `orbit --root FIRST projects remove ID`. To restore it use `orbit --root FIRST projects add ID SECOND`.
 
 ## Automatic workers from chat
 

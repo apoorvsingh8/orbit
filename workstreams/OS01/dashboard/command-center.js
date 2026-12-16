@@ -257,10 +257,10 @@ function consoleRecord(title, description, chip) {
 
 function consoleProjects() {
   const card = consoleCard("Projects");
-  const prompt = "Connect another project to my Orbit dashboard for " + hostProject +
-    ". Ask me for the folder, verify the host path, and use the installed setup.py with --workspace NEW_FOLDER --project-hub HOST_FOLDER --no-launch. Preserve existing plans and records. Confirm registration with projects list, then have me refresh the original dashboard.";
-  const add = workspaceStarter(prompt, "Add a project from chat", "Copy add-project prompt");
-  card.append(add);
+  const prompt = "Set up another project with this Orbit installation. Ask me for the folder and plans. Use the installed setup.py with --workspace NEW_FOLDER --no-launch. Preserve existing settings and confirm discovery with projects overview.";
+  const add = workspaceStarter(prompt, "Add a project from chat", "Copy setup request");
+  const more = element("details", null, "console-disclosure");
+  more.append(element("summary", "Set up another project"), add);
   const projects = [{id: hostProject, label: hostProject, host: true}, ...projectDirectory.filter(({id}) => id !== hostProject)];
   card.append(consoleRows(projects.filter(({id}) => id), "No workspaces are available.", (row) => {
     const active = selectedProject ? row.id === selectedProject : row.host;
@@ -277,6 +277,7 @@ function consoleProjects() {
     }
     return node;
   }));
+  card.append(more);
   return card;
 }
 

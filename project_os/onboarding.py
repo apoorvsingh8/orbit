@@ -380,7 +380,10 @@ def parse(argv, default_install):
 
     parser.add_argument("--template", choices=tuple(BUILT_INS), help="Seed an optional built-in project brief")
     parser.add_argument("--plans", type=plan_ids)
-    parser.add_argument("--project-hub", type=Path, help="Also list this project in an existing workspace")
+    discovery = parser.add_mutually_exclusive_group()
+    discovery.add_argument("--discover", dest="standalone", action="store_false", default=None, help="Rejoin automatic discovery")
+    discovery.add_argument("--standalone", action="store_true", default=None, help="Keep this workspace out of automatic discovery")
+    discovery.add_argument("--project-hub", type=Path, help="Also list this project in an existing workspace")
     parser.add_argument("--team-route", action="append", default=[], metavar="PLAN=MODEL")
     parser.add_argument("--team-turns", type=int)
     parser.add_argument("--claude-credits-off", action="store_true")
@@ -617,7 +620,7 @@ def main(*, source, default_install=None, argv=None):
                     key = prepared["project_id"]
                     if key == host["id"]:
                         raise ValueError("Choose a project ID distinct from the hub")
-                    if any(r["id"] == key for r in registry.list()):
+                    if any(r["id"] == key for r in registry.list(explicit_only=True)):
                         if registry.select(key) != workspace:
                             raise ValueError("A different project already uses this ID")
                     else:
@@ -625,6 +628,9 @@ def main(*, source, default_install=None, argv=None):
                     result["project_hub"] = {"host": host["id"], "project": key}
                 if args.template is not None:
                     result["template"] = lifecycle(workspace, "lifecycle.templates.apply", {"template": args.template})
+                from workstreams.OS03.project_registry import record_setup
+                result["discovery"] = record_setup(install_dir, workspace, prepared["project_id"],
+                                                   standalone=args.standalone)
                 result["first_workflow"] = dict(FIRST_WORKFLOW)
                 if not args.no_launch:
                     result["dashboard"] = open_dashboard(install_dir, workspace, args.port, auto)

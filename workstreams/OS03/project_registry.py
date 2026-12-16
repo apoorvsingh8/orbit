@@ -89,6 +89,39 @@ def _local_record(row):
     return {key: row[key] for key in ("id", "root", "enrolled_at")}
 
 
+CATALOG = "workspace-catalog.json"
+
+
+def record_setup(installation, workspace, key, *, standalone=False):
+    """Called only under the installation setup lock. Never scan for project folders."""
+    path = installation / CATALOG
+    rows = _load_records(path)
+    preference = installation / ("standalone-" + hashlib.sha256(os.fsencode(workspace)).hexdigest())
+    _regular_file(preference)
+    if standalone is True:
+        replace(preference, {"standalone": True})
+    elif standalone is False:
+        preference.unlink(missing_ok=True)
+    standalone = preference.exists()
+    existing = rows.get(key)
+    if existing and Path(existing["root"]) != workspace:
+        return {"status": "conflict", "id": key, "reason": "Another workspace uses this project ID"}
+    if standalone:
+        if existing:
+            del rows[key]
+            ProjectRegistry._save(path, rows)
+        return {"status": "standalone"}
+    identity = _identity(workspace, key)
+    if existing and existing["identity"] != identity:
+        return {"status": "conflict", "id": key, "reason": "Workspace identity changed"}
+    if not existing:
+        if any(Path(row["root"]) == workspace for row in rows.values()):
+            return {"status": "conflict", "id": key, "reason": "Workspace already listed under another ID"}
+        rows[key] = {"id": key, "root": str(workspace), "enrolled_at": utc_now(), "identity": identity}
+        ProjectRegistry._save(path, rows)
+    return {"status": "listed", "id": key, "count": len(rows)}
+
+
 class ProjectRegistry:
     """Manage independent project enrollments under an explicit local host."""
 
@@ -142,8 +175,27 @@ class ProjectRegistry:
             self._save(registry_path, records)
             return _local_record(row)
 
-    def list(self):
+    def _discovered(self):
+        # Only installed code can resolve this index. A checkout cannot nominate an index.
+        release = Path(__file__).resolve().parents[2]
+        if release.parent.name != "releases" or not re.fullmatch(r"[0-9a-f]{64}", release.name):
+            return {}
+        installation = release.parent.parent
+        if not (installation / "installation.json").is_file():
+            return {}
+        rows = _load_records(installation / CATALOG)
+        root = self.journal.store.root
+        if not any(r["root"] == str(root) and r["identity"] == self._host_identity for r in rows.values()):
+            return {}
+        hidden = _load_records(self._file.with_name("hidden-projects.json"))
+        return {key: row for key, row in rows.items()
+                if not Path(row["root"]).is_relative_to(root) and not root.is_relative_to(Path(row["root"]))
+                and row != hidden.get(key)}
+
+    def list(self, *, explicit_only=False):
         records = _load_records(self._file)
+        if not explicit_only:
+            records = {**self._discovered(), **records}
         return [_local_record(records[key]) for key in sorted(records)]
 
     def public_projects(self):
@@ -165,13 +217,22 @@ class ProjectRegistry:
     def select(self, project_id):
         """Resolve a confirmed enrollment by ID."""
         identifier(project_id)
-        return self._select(_load_records(self._file), project_id)
+        records = _load_records(self._file)
+        if project_id not in records:
+            records = self._discovered()
+        return self._select(records, project_id)
 
     def remove(self, project_id):
         identifier(project_id)
         with self._writer() as (registry_path, records):
-            require(project_id in records, f"Project {project_id!r} is not registered")
-            removed = records.pop(project_id)
+            discovered = self._discovered().get(project_id)
+            require(project_id in records or discovered, f"Project {project_id!r} is not registered")
+            if discovered:
+                path = registry_path.with_name("hidden-projects.json")
+                hidden = _load_records(path)
+                hidden[project_id] = discovered
+                self._save(path, hidden)
+            removed = records.pop(project_id, discovered)
             self._save(registry_path, records)
             return _local_record(removed)
 
