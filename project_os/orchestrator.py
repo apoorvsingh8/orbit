@@ -10,6 +10,7 @@ from pathlib import PurePosixPath
 import re
 from secrets import token_hex
 
+from . import continuity
 from .mission_artifact import destination
 from .model import identifier, overlap, require, utc_now
 from .portability import file_lock, sync_directory
@@ -117,7 +118,7 @@ def paths(values, *, empty=False):
 
 def policy(value):
     fields(value, ("base", "scope", "planner", "workers", "profile"), ("max_repairs", "assertions", "release_reviewer", "context",
-                                                               "basis", "probes", "integration_runs", "browser"))
+                                                               "basis", "probes", "integration_runs", "browser", "continuity"))
     require(hex_digest(value["base"], (40, 64)), "Use a full inspected repository commit")
     scope = paths(value["scope"])
     require(not any(overlap(a, b) for index, a in enumerate(scope) for b in scope[index+1:]),
@@ -180,6 +181,14 @@ def policy(value):
         require(hex_digest(item["sha256"]), "Integration output needs a reviewed digest")
     if picked:
         settings["integration_runs"] = picked
+    if "continuity" in value:
+        require(not (basis or picked or "context" in settings),
+                "This portable checkpoint cannot include existing-file or separately shared reference data")
+        planner = settings["planner"]
+        primary = {entry["worker"]: entry for entry in (planner, *workers)}
+        require(primary[planner["worker"]]["provider"] == planner["provider"],
+                "A continuity policy needs one primary provider per worker")
+        settings["continuity"] = continuity.validate(value["continuity"], primary, route)
     return settings
 
 
@@ -339,6 +348,12 @@ def public(row, *, conversation_visible=False):
                       for task in row["tasks"].values()]
     value["attention"] = deepcopy(row["attention"])
     value["receipts"] = deepcopy(row["receipts"])
+    if (row.get("policy") or {}).get("continuity"):
+        waiting = row.get("continuity_wait")
+        routes = [{key: item[key] for key in ("id", "task", "provider", "model", "worker", "continuity") if key in item}
+                  for item in row["receipts"] if item["type"] == "session" and "continuity" in item]
+        value["continuity"] = {"status": "waiting" if waiting else "switched" if routes else "enabled",
+                               "waiting": deepcopy(waiting), "routes": deepcopy(routes)}
     if conversation_visible:
         value["messages"] = deepcopy(row["messages"])
     return value
@@ -346,7 +361,7 @@ def public(row, *, conversation_visible=False):
 
 def invoke_peer(root, action, payload):
     module = action.split(".", 1)[0]
-    allowed = {"sessions", "repository", "quality", "governance", "integrations", "intelligence", "portfolio"}
+    allowed = {"sessions", "repository", "quality", "governance", "integrations", "intelligence", "portfolio", "subscriptions"}
     require(module in allowed, "Unsupported orchestration component")
     return import_module(f"project_os.{module}").handle(root, action, payload)
 
@@ -574,30 +589,46 @@ def effect(row, kind, **data):
             "kind": kind, **data}
 
 
-def turn(row, selected, task=None):
+def turn(row, selected, task=None, *, alternate=None):
     task_id = task["id"] if task else None
     session = key("session", row["project"], row["id"], row["revision"], row["repair_count"], task_id)
     scoped = {**task, "scope": task["repair_scope"]} if task and "repair_scope" in task else task
+    instruction = prompt(row, scoped)
+    details = {}
+    if alternate:
+        checkpoint = {"version": 1, "revision": row["revision"], "base": row["policy"]["base"],
+                      "phase": row["phase"], "task": task_id, "repair": row["repair_count"],
+                      "pending": [item["id"] for item in row["tasks"].values() if item["status"] != "completed"],
+                      "dependencies": task["dependencies"] if task else [],
+                      "scope": scoped["scope"] if scoped else row["policy"]["scope"]}
+        instruction = text("Portable workflow checkpoint\n" + json.dumps(checkpoint, separators=(",", ":")) +
+                           "\n" + instruction, 12000)
+        details["continuity"] = {**alternate, "version": checkpoint["version"],
+                                 "checkpoint": sha256(instruction.encode()).hexdigest()}
     return effect(row, "session_start", session=session, task=task_id, route=selected,
-                  instruction=prompt(row, scoped))
+                  instruction=instruction, **details)
 
 
 def session_view(value):
     return value.get("session", value)
 
 
-def next_step(row):
+def next_step(row, select=None):
+    if select is None:
+        select = lambda primary, task, busy: turn(row, primary, task) if primary["worker"] not in busy else None
     if row["phase"] == "planning":
         if row.get("planner_session"):
             return {"kind": "session_poll", "session": row["planner_session"], "task": None}
-        return turn(row, row["policy"]["planner"])
+        return select(row["policy"]["planner"], None, set())
     if row["phase"] == "build":
         running = [task for task in row["tasks"].values() if task["status"] == "running"]
-        workers = {task["worker"] for task in running}
+        workers = active_workers(row)
         for task in row["tasks"].values():
-            if (task["status"] == "queued" and task["worker"] not in workers and len(running) < 4
+            if (task["status"] == "queued" and len(running) < 4
                     and all(row["tasks"][key]["status"] == "completed" for key in task["dependencies"])):
-                return turn(row, task["route"], task)
+                operation = select(task["route"], task, workers)
+                if operation:
+                    return operation
         if running:
             # Cursor rotates among sessions so a long turn cannot hide a finished peer.
             selected = running[row.get("poll_offset", 0) % len(running)]
@@ -670,12 +701,35 @@ def gate(root, row, invoke):
             "Independent quality evidence changed")
 
 
+class QuotaChangedBeforeDispatch(Exception):
+    """A fresh cached check changed before any session authority or effect."""
+
+
+def active_workers(row):
+    return {task.get("active_worker", task["worker"]) for task in row["tasks"].values()
+            if task["status"] == "running"}
+
+
 def perform(root, row, operation, invoke):
     approval = active(row)
     kind = operation["kind"]
     if kind == "session_start":
         args = {name: operation["route"][name] for name in ("provider", "model", "worker", "estimate")}
         instruction = operation["instruction"]
+        primary = (row["policy"]["planner"] if operation["task"] is None else
+                   row["tasks"][operation["task"]]["route"])
+        reviewed = continuity.binding(row["policy"], primary)
+        if "continuity" in operation:
+            binding = operation["continuity"]
+            require(not (row["policy"]["basis"] or row["policy"].get("context") or row["policy"].get("integration_runs"))
+                    and sha256(instruction.encode()).hexdigest() == binding["checkpoint"]
+                    and reviewed and reviewed["route"] == operation["route"],
+                    "Portable checkpoint or approved route changed")
+        if reviewed:
+            route_now, _ = continuity.assess(root, primary, reviewed, is_planner=operation["task"] is None,
+                                              busy=active_workers(row))
+            if route_now != operation["route"]:
+                raise QuotaChangedBeforeDispatch()
         if operation["task"] is not None:
             task = row["tasks"][operation["task"]]
             scoped = task.get("repair_scope", task["scope"])
@@ -737,9 +791,13 @@ def outcome(row, operation, result):
         if operation["task"] is None:
             row["planner_session"] = operation["session"]
         else:
-            row["tasks"][operation["task"]].update(status="running", session=operation["session"])
-        evidence(row, "session", id=operation["session"], provider=operation["route"]["provider"],
-                 task=operation["task"])
+            row["tasks"][operation["task"]].update(status="running", session=operation["session"],
+                                                   active_worker=operation["route"]["worker"])
+        selected = continuity.identity(operation["route"])
+        details = {"continuity": operation["continuity"]} if "continuity" in operation else {}
+        evidence(row, "session", id=operation["session"], task=operation["task"], **selected, **details)
+        if details:
+            event(row, "continuity_switched", task=operation["task"], session=operation["session"], **details)
     elif kind == "repository_propose":
         request = operation["payload"]
         require(result["id"] == request["id"] and result["base"] == row["policy"]["base"]
@@ -873,6 +931,8 @@ def pending_operation(current, row, operation):
             and current["pending"] is None, "Orchestration changed before dispatch")
     active(current)
     current["pending"] = operation
+    if operation["kind"] == "session_start":
+        current.pop("continuity_wait", None)
     event(current, "intent", operation=operation["id"], action=operation["kind"])
     return current
 
@@ -906,9 +966,61 @@ def mark(store, identity, status, reason):
     return mutate(store, identity, apply)
 
 
-def tick(store, identity, steps=1, *, invoke=invoke_peer, result_reader=candidate_bytes):
+def continuity_operation(root, row):
+    waiting = []
+
+    def choose(primary, task, busy):
+        entry = continuity.binding(row["policy"], primary)
+        if not entry:
+            return turn(row, primary, task) if primary["worker"] not in busy else None
+        route, decision = continuity.assess(root, primary, entry,
+                                            is_planner=task is None, busy=busy)
+        if route:
+            return turn(row, route, task, alternate=decision)
+        waiting.append({**decision, "task": task["id"] if task else None, "revision": row["revision"]})
+        return None
+
+    operation = next_step(row, choose)
+    return operation, waiting[0] if waiting else None
+
+
+def update_wait(row, waiting):
+    previous = row.pop("continuity_wait", None)
+    if waiting:
+        row["continuity_wait"] = waiting
+    if previous != waiting:
+        event(row, "continuity_waiting" if waiting else "continuity_ready", waiting=waiting)
+    return row
+
+
+def abort_before_dispatch(row, operation):
+    require(row["pending"] and row["pending"]["id"] == operation["id"], "Orchestration intent changed")
+    row["pending"] = None
+    event(row, "continuity_deferred", task=operation["task"], reason="quota_changed_before_dispatch")
+    return row
+
+
+def refresh_waiting(store, identity):
+    row = lookup(store, identity)
+    wait = row.get("continuity_wait")
+    if row["status"] != "ready" or row["pending"] or not wait or wait["reason"] == "primary_busy":
+        return
+    try:
+        active(row)
+        task_id = wait["task"]
+        primary = row["policy"]["planner"] if task_id is None else row["tasks"][task_id]["route"]
+        binding = continuity.binding(row["policy"], primary)
+        if binding:
+            continuity.refresh_waiting(store.root, primary, binding, is_planner=task_id is None)
+    except (ImportError, OSError, ValueError, TimeoutError):
+        # Cached routing still fails closed when fresh, included-only evidence is unavailable.
+        return
+
+
+def tick(store, identity, steps=1, *, invoke=invoke_peer, result_reader=candidate_bytes, scheduled=False):
     """Advance bounded steps while holding a process-lifetime per-run driver lock."""
     require(type(steps) is int and 1 <= steps <= 12, "Tick bound must be 1 to 12")
+    refresh_waiting(store, identity)
     lock = safe_path(record_path(store, identity).with_suffix(".driver"))
     try:
         with file_lock(lock, blocking=False):
@@ -923,7 +1035,16 @@ def tick(store, identity, steps=1, *, invoke=invoke_peer, result_reader=candidat
                 except ValueError:
                     return mark(store, identity, "held", "approval_expired_or_changed")
                 try:
-                    operation = next_step(row)
+                    if row["policy"].get("continuity"):
+                        operation, waiting = continuity_operation(store.root, row)
+                        if row.get("continuity_wait") != waiting or (waiting and scheduled):
+                            def record_wait(current):
+                                if waiting and scheduled:
+                                    current["continuity_last_scan"] = utc_now()
+                                return update_wait(current, waiting)
+                            row = mutate(store, identity, record_wait)
+                    else:
+                        operation = next_step(row)
                     if operation is None:
                         return row
                     if operation["kind"] == "session_poll":
@@ -941,6 +1062,8 @@ def tick(store, identity, steps=1, *, invoke=invoke_peer, result_reader=candidat
                 try:
                     result = perform(store.root, row, operation, invoke)
                     complete_operation(store, identity, operation, result)
+                except QuotaChangedBeforeDispatch:
+                    return mutate(store, identity, lambda current: abort_before_dispatch(current, operation))
                 except (ValueError, OSError, KeyError, TypeError, ImportError):
                     return mark(store, identity, "uncertain", "component_effect_unconfirmed")
             return lookup(store, identity)
@@ -1062,7 +1185,7 @@ def replan(store, payload):
             require(current["status"] == row["status"] and current["revision"] == row["revision"]
                     and not current["pending"] and not current.get("release"), "Orchestration changed during replanning")
             for key_to_clear in ("planner_session", "proposal", "quality", "release", "retest_of",
-                                 "repair_feedback", "paused_status", "poll_offset"):
+                                 "repair_feedback", "paused_status", "poll_offset", "continuity_wait", "continuity_last_scan"):
                 current.pop(key_to_clear, None)
             current.update(policy=requested, tasks={}, requirements=[], approval=None, questions=[],
                            status="ready", phase="planning", attention=None, repair_count=0,
@@ -1122,8 +1245,8 @@ def tick_due(root, *, limit=4):
     store = Store(root)
     pending = [row for row in list_runs(store) if row.get("approval") and row["status"] == "ready"]
     progressed = 0
-    for row in sorted(pending, key=lambda item: (item["updated_at"], item["id"]))[:limit]:
-        updated = tick(store, row["id"])
+    for row in sorted(pending, key=lambda item: (max(item["updated_at"], item.get("continuity_last_scan", "")), item["id"]))[:limit]:
+        updated = tick(store, row["id"], scheduled=True)
         progressed += len(updated["events"]) != len(row["events"])
     return progressed
 

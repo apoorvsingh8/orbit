@@ -23,7 +23,8 @@ NAMESPACES = {"lifecycle": "lifecycle", "planning": "planning", "capabilities": 
               "memory": "memory", "parallel": "parallel", "governance": "governance",
               "tools": "tools_runtime", "integrations": "integrations", "sessions": "sessions",
               "intelligence": "intelligence", "orchestrator": "orchestrator", "portfolio": "portfolio",
-              "repository": "repository", "quality": "quality"}
+              "repository": "repository", "quality": "quality", "workspace": "workspace",
+              "subscriptions": "subscriptions"}
 ACTION = re.compile(r"[a-z][a-z0-9_]{0,31}(?:\.[a-z][a-z0-9_-]{0,47}){1,3}")
 IDENTITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
 CONSOLE_VIEWS = {"planning": "planning.list", "capabilities": "capabilities.list",
@@ -31,7 +32,8 @@ CONSOLE_VIEWS = {"planning": "planning.list", "capabilities": "capabilities.list
                  "memory": "memory.status", "integrations": "integrations.list",
                  "sessions": "sessions.list", "intelligence": "intelligence.list",
                  "orchestrator": "orchestrator.list", "portfolio": "portfolio.list",
-                 "repository": "repository.list", "quality": "quality.list"}
+                 "repository": "repository.list", "quality": "quality.list",
+                 "workspace": "workspace.list", "subscriptions": "subscriptions.list"}
 LIVE_READS = frozenset({
     *CONSOLE_VIEWS.values(), "planning.show", "planning.trace", "planning.artifact",
     "memory.list", "memory.context", "memory.search", "memory.resume", "memory.export-preview",
@@ -48,6 +50,7 @@ LIVE_READS = frozenset({
     "intelligence.status", "intelligence.search", "intelligence.context-pack", "intelligence.resolve-pack",
     "intelligence.impact", "intelligence.reuse", "intelligence.performance", "intelligence.advise",
     "repository.inspect", "repository.show", "repository.pr", "quality.preview", "quality.status", "quality.gate",
+    "workspace.show", "subscriptions.history", "subscriptions.route",
 })
 
 

@@ -70,6 +70,10 @@ Use the saved primary suggestion when planning implementation. Use the distinct 
 
 After you save additional plans in the dashboard, run setup again with the same workspace and install paths to install the newly selected project-local skills.
 
+## Test with the browser or iOS Simulator
+
+Use the [browser testing guide](browser-testing.md) or [iOS Simulator testing guide](ios-simulator-testing.md) with Codex or Claude Code. Both guides include a prompt to copy, steps for using the tools already available on your machine, and an evidence checklist. Once the ZIP extraction is gone, locate the same guides inside `releases/<current>/docs/` under the durable `install_dir`. The `current` file in `install_dir` contains the active release directory name.
+
 ## Repeat setup or update safely
 
 Run setup again with the existing installation and workspace to preserve their identity. Omit `--plans` and `--preferred-worker` to preserve saved preferences. Repeat setup keeps the active toolkit release selected.

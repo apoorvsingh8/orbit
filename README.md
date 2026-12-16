@@ -11,6 +11,7 @@ Use it when a project needs to survive a restart, pass between workers, or show 
 | Coordinate tasks | Dependency order, worker capabilities and write scope, one active claim per worker, heartbeats, and artifact digests. |
 | Review or automate work | Exact request or plan approvals, expiry, workspace budgets, dispatch receipts, and explicit reconciliation of uncertain runs. |
 | Run a mission | Combine a plain-text instruction with a named policy, review the resulting deliverable graph, and approve the exact plan digest. Approved execution can verify and publish artifacts at exact workspace-relative paths and repair a confirmed failure within the approved limit. |
+| Follow work across agents | Open the unified workspace to follow workflow conversations, worker sessions, tasks, and attention items. Use approved continuity policies to hand a managed task to another eligible subscription when verified quota blocks its primary route. |
 | Inspect multiple workspaces | Enroll projects explicitly and switch among them in the local dashboard. Tasks, queues, telemetry and budgets remain scoped to their workspace. |
 | Record a local release | Bind an independent acceptance decision to a Git commit, tree, and the artifact digests that commit contains. |
 
@@ -41,6 +42,8 @@ python3 setup.py --workspace "/absolute/project folder" --plans none
 The browser, CLI, and coding agent use the same [versioned commands](docs/commands-v1.md). Saved setup preferences guide worker selection. Execution starts only after the relevant approvals and resource checks pass.
 
 The [v1.7 command contract](docs/v17-contract.md) covers conversational workflows, provider sessions, workspace intelligence, repository proposals, independent checks, and portfolio controls. Use `project-os --root WORKSPACE console` for the current read model. Add `--project ID` to select an enrolled workspace. The installed browser console can reconnect to its event feed and refresh that same workspace view.
+
+The [v1.8 workspace guide](docs/v18-workspace.md) covers the unified workspace catalog, subscription capacity, and approval-bound provider continuity. The dashboard shows the freshness and source of known quota data. The workspace and console read commands leave existing provider sessions and account settings alone.
 
 ## Runtime and provider availability
 

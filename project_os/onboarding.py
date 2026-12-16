@@ -26,6 +26,7 @@ OPERATOR_GUIDES = {
     "workstreams/OS02/PORTABILITY.md",
     "workstreams/OS05/INTELLIGENCE-v17.md",
     "workstreams/OS05/MEMORY-v1.md",
+    "workstreams/OS06/CONTINUITY-v18.md",
     "workstreams/OS07/PORTFOLIO.md",
 }
 CHECKOUT_ONLY_GUIDES = {"docs/candidate-qa.md", "docs/live-worker-smoke.md", "docs/release-qa.md",

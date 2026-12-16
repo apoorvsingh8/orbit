@@ -15,4 +15,6 @@ Project OS installs under your user account. It keeps the selected project and i
 4. Check the installer result and verify the dashboard is serving on loopback. If setup already opened the browser, leave that page open. Otherwise open the reported URL if you can, or give it to the user. Share the workspace path, how to reopen the dashboard, and any selected tool that needs attention.
 5. If the user asks to start work, follow [the first workflow](docs/first-workflow.md) with their actual task and agreed evidence. For a new project that needs a reusable starting brief, use `--template general`, `software`, `research`, or `team` when running setup.
 
+For testing with Codex or Claude Code, use the [browser guide](docs/browser-testing.md) or [iOS Simulator guide](docs/ios-simulator-testing.md). Each includes a prompt to copy and instructions for recording evidence.
+
 The installer records worker preferences for the selected project. A subscription, model server, or credentials are unnecessary for setup. Provider execution is a separate approved operation. See [onboarding](docs/onboarding.md) for verification, manual choices, updates, and recovery.

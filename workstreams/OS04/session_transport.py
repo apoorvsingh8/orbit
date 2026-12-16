@@ -283,8 +283,9 @@ def _codex_command(scratch, model):
     values = ['forced_login_method="chatgpt"', 'model_provider="openai"', 'web_search="disabled"',
               'analytics.enabled=false', 'project_doc_max_bytes=0', 'allow_login_shell=false',
               'mcp_servers={}', f'project_root_markers={json.dumps([adapter._MISSION_ROOT_MARKER])}',
-              f'projects.{json.dumps(str(work))}.trust_level="untrusted"',
-              f'model={json.dumps(model)}']
+              f'projects.{json.dumps(str(work))}.trust_level="untrusted"']
+    if model is not None:
+        values.append(f'model={json.dumps(model)}')
     for value in values:
         command.extend(("-c", value))
     return command, env, work

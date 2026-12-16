@@ -1,6 +1,6 @@
 "use strict";
 
-const consolePages = new Set(["overview", "orchestrator", "projects", "tasks", "agents", "capabilities", "knowledge", "inbox", "deliverables", "settings", "portfolio", "sessions", "marketplace", "review", "activity"]);
+const consolePages = new Set(["workspace", "overview", "orchestrator", "projects", "tasks", "agents", "capabilities", "knowledge", "inbox", "deliverables", "settings", "portfolio", "sessions", "marketplace", "review", "activity"]);
 const consoleStates = new Map();
 let consoleTaskView = "list";
 
@@ -112,6 +112,7 @@ async function submitConsoleCommand(action, payload, retryEnvelope = null) {
       byId("command-announcement").textContent = state.error || "Command completed. Project information is refreshing.";
       renderCommandCenter(route()[0]);
       if (typeof afterV17Command === "function") afterV17Command(state, action);
+      if (typeof refreshWorkspaceThreads === "function" && !state.error) refreshWorkspaceThreads(state);
       refresh();
     }
   }
@@ -354,6 +355,7 @@ function consoleSection(state, key) {
 }
 
 function renderCommandCenter(page) {
+  if (typeof renderAgentWorkspace === "function" && (!document.hidden || page !== "workspace")) renderAgentWorkspace(currentConsole(), page);
   if (typeof renderV17Conversation === "function") renderV17Conversation(currentConsole(), page);
   const node = byId("command-center");
   node.hidden = !consolePages.has(page);
@@ -376,13 +378,13 @@ function renderCommandCenter(page) {
     tasks: ["planning", "parallel", "orchestrator"],
     capabilities: ["capabilities", "tools", "governance"], knowledge: ["memory", "planning", "intelligence"],
     inbox: ["governance", "orchestrator"], deliverables: ["planning", "repository", "quality"],
-    settings: ["monitor", "notifications", "lifecycle", "integrations", "portfolio"],
+    settings: ["monitor", "notifications", "lifecycle", "integrations", "portfolio", "subscriptions"],
     portfolio: ["portfolio"], marketplace: ["integrations", "tools", "governance"],
     sessions: ["sessions", "orchestrator", "governance"], agents: ["sessions", "orchestrator"],
     activity: ["sessions", "orchestrator"], review: ["repository", "quality", "governance"]
   };
   const signature = JSON.stringify([
-    page, page === "inbox" ? location.hash : null, state.scope, Boolean(state.data), Boolean(writeToken(state)), state.fault, state.error, state.pending?.request_id,
+    page, ["inbox", "sessions", "review"].includes(page) ? location.hash : null, state.scope, Boolean(state.data), Boolean(writeToken(state)), state.fault, state.error, state.pending?.request_id,
     state.retry?.request_id, state.hold?.request_id, state.revision, page === "knowledge" ? state.evidenceVersion : null,
     ...list(sourceKeys[page]).map((key) => snapshot?.[key]),
     ...list(viewKeys[page]).map((key) => consoleSection(state, key)),
@@ -413,6 +415,10 @@ function renderCommandCenter(page) {
       }
       children.push(welcome, stats);
     }
+  }
+  if (page === "workspace") {
+    if (state.error || state.pending || state.hold || state.retry) children.push(consoleStatus(state));
+    if (typeof renderV17SessionPreview === "function") children.push(...renderV17SessionPreview(state));
   }
   if (page === "orchestrator") children.push(...renderOrchestrator(state));
   if (page === "projects") children.push(consoleProjects(), ...lifecyclePanels(state));
@@ -448,9 +454,10 @@ function renderCommandCenter(page) {
   if (typeof renderV17Sessions === "function" && ["sessions", "agents", "activity", "tasks", "inbox"].includes(page)) {
     children.push(...renderV17Sessions(state, page));
   }
+  if (typeof renderSubscriptionSettings === "function" && page === "settings") children.push(...renderSubscriptionSettings(state));
   if (typeof renderV17Review === "function") children.push(...renderV17Review(state, page));
   if (typeof renderV17Catalog === "function") children.push(...renderV17Catalog(state, page));
-  if ((state.hold || state.retry) && !["agents", "orchestrator", "projects", "capabilities", "knowledge", "inbox", "deliverables", "settings", "sessions", "marketplace", "portfolio", "review"].includes(page)) {
+  if ((state.hold || state.retry) && !["workspace", "agents", "orchestrator", "projects", "capabilities", "knowledge", "inbox", "deliverables", "settings", "sessions", "marketplace", "portfolio", "review"].includes(page)) {
     children.unshift(consoleStatus(state));
   }
   node.classList.toggle("has-command-content", children.length > 0);
@@ -484,8 +491,9 @@ function consoleForm(state, action, label, fields, payload = (input) => input) {
         input.append(option);
       }
     }
+    input.name = field.id;
     input.required = field.required !== false;
-    input.value = field.value || "";
+    input.value = field.value ?? "";
     if (field.placeholder) input.placeholder = field.placeholder;
     if (field.pattern) input.pattern = field.pattern;
     if (field.type) input.type = field.type;

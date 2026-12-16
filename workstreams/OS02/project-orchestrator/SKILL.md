@@ -33,3 +33,5 @@ For v0.5, use the [host telemetry workflow](references/v5-workflow.md) to verify
 
 For a workspace created by ZIP setup, read its `PROJECT-OS.md` for the installed launcher and saved plan preferences.
 Use `lifecycle.onboarding.status` through the installed command interface to confirm the workspace, selected plans and platform capabilities. Open `docs/first-workflow.md` inside the selected toolkit release for the first task and evidence flow. A team template supplies advisory roles. Register and authorize actual workers separately.
+
+For test-only work, use [browser and iOS Simulator testing](references/testing.md) to open the installed guides and collect evidence with tools already available to the current session.

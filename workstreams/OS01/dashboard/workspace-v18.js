@@ -1,0 +1,413 @@
+"use strict";
+
+const workspaceClients = new WeakMap();
+const workspaceFilters = [["all", "All threads"], ["attention", "Needs input"], ["active", "Active"],
+  ["pinned", "Pinned"], ["snoozed", "Snoozed"], ["settled", "Settled"]];
+
+function workspaceClient(state) {
+  if (!workspaceClients.has(state)) workspaceClients.set(state, {
+    selected: [], details: new Map(), requests: new Map(), filter: "all", query: "", rows: null,
+    listRequest: 0, error: "", generation: 0, timer: null, offset: 0
+  });
+  return workspaceClients.get(state);
+}
+
+function clearWorkspaceView(state) {
+  const client = workspaceClients.get(state);
+  if (!client) return;
+  clearTimeout(client.timer);
+  client.generation += 1;
+  client.listRequest += 1;
+  client.details.clear();
+  client.requests.clear();
+  const mount = byId("workspace-v18");
+  if (mount.parts?.state === state) {
+    mount.replaceChildren();
+    mount.parts = null;
+  }
+}
+
+function workspaceIsActive(state, client, generation) {
+  return state === currentConsole() && route()[0] === "workspace" && client.generation === generation;
+}
+
+function workspaceNeedsInput(row) {
+  return Boolean(row.attention && !row.settled && (!row.snoozed_until || Date.parse(row.snoozed_until) <= Date.now()));
+}
+
+function workspacePriorityRows(rows) {
+  return [...rows].sort((first, second) => {
+    const score = (row) => (workspaceNeedsInput(row) ? 2 : 0) + (row.pinned ? 1 : 0);
+    return score(second) - score(first) || (Date.parse(second.activity_at) || 0) - (Date.parse(first.activity_at) || 0);
+  });
+}
+
+function workspaceSelection(current, id, compare) {
+  if (!compare) return current[0] === id ? current : [id, ...current.slice(1).filter((key) => key !== id)];
+  if (current.includes(id)) return current;
+  return current.length ? [current[0], id] : [id];
+}
+
+async function refreshWorkspaceList(state, offset = 0, {quiet = false} = {}) {
+  const client = workspaceClient(state);
+  const generation = client.generation;
+  const request = ++client.listRequest;
+  if (!writeToken(state) || !workspaceIsActive(state, client, generation)) return;
+  const payload = {filter: client.filter, ...(client.query ? {query: client.query} : {}), limit: 40, offset};
+  if (!quiet) {
+    client.loading = true;
+    renderAgentWorkspace(state, "workspace");
+  }
+  try {
+    const result = await readV17Action(state, "workspace.list", payload);
+    if (!workspaceIsActive(state, client, generation) || request !== client.listRequest) return;
+    if (result?.project_id !== state.data?.project_id || !Array.isArray(result.items)) throw new Error();
+    client.rows = result;
+    client.offset = offset;
+    client.error = "";
+  } catch {
+    if (workspaceIsActive(state, client, generation) && request === client.listRequest) {
+      client.rows = null;
+      client.error = "Thread results could not be loaded.";
+    }
+  } finally {
+    if (workspaceIsActive(state, client, generation) && request === client.listRequest) {
+      client.loading = false;
+      renderAgentWorkspace(state, "workspace");
+    }
+  }
+}
+
+async function loadWorkspaceThread(state, id, refresh = false) {
+  const client = workspaceClient(state);
+  const generation = client.generation;
+  if (!writeToken(state) || !workspaceIsActive(state, client, generation) || client.requests.has(id)
+      || !refresh && client.details.has(id)) return;
+  const request = Symbol(id);
+  client.requests.set(id, request);
+  let details;
+  try {
+    const result = await readV17Action(state, "workspace.show", {id});
+    if (result?.thread?.id !== id || result.project_id !== state.data?.project_id) throw new Error();
+    if (!workspaceIsActive(state, client, generation) || !client.selected.includes(id)) {
+      if (client.requests.get(id) === request) client.requests.delete(id);
+      return;
+    }
+    const {thread} = result;
+    details = result;
+    if (thread.kind === "orchestrator" && typeof thread.source_id === "string") {
+      const run = await readV17Action(state, "orchestrator.show", {id: thread.source_id, conversation: true}).catch(() => null);
+      if (run?.id === thread.source_id) details = {...result, run};
+    }
+  } catch {
+    details = {error: "Thread details are unavailable. Refresh to retry."};
+  }
+  if (client.requests.get(id) !== request) return;
+  client.requests.delete(id);
+  if (!workspaceIsActive(state, client, generation) || !client.selected.includes(id)) return;
+  client.details.set(id, details);
+  renderAgentWorkspace(state, "workspace");
+}
+
+function refreshWorkspaceThreads(state) {
+  if (state !== currentConsole() || route()[0] !== "workspace") return;
+  const client = workspaceClient(state);
+  if (client.filter !== "all" || client.query || client.offset || client.rows) refreshWorkspaceList(state, client.offset, {quiet: true});
+  for (const id of client.selected) loadWorkspaceThread(state, id, true);
+}
+
+function selectWorkspaceThread(state, id, compare = false) {
+  const client = workspaceClient(state);
+  client.selected = workspaceSelection(client.selected, id, compare);
+  for (const key of client.details.keys()) if (!client.selected.includes(key)) client.details.delete(key);
+  renderAgentWorkspace(state, "workspace");
+  queueMicrotask(() => byId("workspace-v18").querySelectorAll(".workspace-pane h2")[client.selected.indexOf(id)]?.focus());
+}
+
+function renderAgentWorkspace(state, page) {
+  const mount = byId("workspace-v18");
+  mount.hidden = page !== "workspace";
+  if (mount.hidden) return;
+  const view = consoleSection(state, "workspace");
+  if (!view || view.available === false || state.fault) {
+    const signature = JSON.stringify([state.scope, !!state.data, state.fault, !!view]);
+    if (mount.unavailableSignature !== signature || mount.parts) {
+      mount.parts = null;
+      mount.unavailableSignature = signature;
+      const card = consoleCard(state.data || state.fault ? "Thread workspace unavailable" : "Loading workspace",
+        state.data || state.fault ? "Existing conversations and recorded sessions are available from their own views." : undefined);
+      if (state.data || state.fault) card.append(pageLink("Open Orchestrator", "#orchestrator"), pageLink("Open Sessions", "#sessions"));
+      mount.replaceChildren(card);
+    }
+    return;
+  }
+
+  const client = workspaceClient(state);
+  if (mount.parts?.state !== state) {
+    mount.unavailableSignature = "";
+    const attention = element("section", null, "workspace-attention");
+    attention.setAttribute("aria-label", "Needs your input");
+    const shell = element("div", null, "workspace-layout");
+    const sidebar = element("aside", null, "workspace-sidebar");
+    sidebar.setAttribute("aria-label", "Conversation list");
+    const heading = element("h2", "Threads");
+    const listTools = element("div", null, "workspace-list-tools");
+    const search = element("input");
+    search.type = "search";
+    search.placeholder = "Title, worker, or thread ID";
+    search.maxLength = 120;
+    search.value = client.query;
+    const filter = v17Select(workspaceFilters);
+    filter.value = client.filter;
+    function changeSearch(immediate) {
+      clearTimeout(client.timer);
+      client.query = search.value.trim();
+      client.filter = filter.value;
+      client.offset = 0;
+      client.listRequest += 1;
+      client.rows = null;
+      if (immediate) refreshWorkspaceList(state);
+      else client.timer = setTimeout(() => refreshWorkspaceList(state), 220);
+      renderAgentWorkspace(state, "workspace");
+    }
+    search.addEventListener("input", () => changeSearch(false));
+    filter.addEventListener("change", () => changeSearch(true));
+    listTools.append(v17Labeled("Search threads", search), v17Labeled("Show", filter));
+    const rows = element("div", null, "workspace-thread-list");
+    const panes = element("div", null, "workspace-panes");
+    sidebar.append(heading, pageLink("New workflow", "#orchestrator/new", "console-primary-link"), listTools, rows);
+    shell.append(sidebar, panes);
+    mount.replaceChildren(attention, shell);
+    mount.parts = {state, attention, rows, panes, search, filter};
+    if (client.query || client.filter !== "all" || client.offset) queueMicrotask(() => refreshWorkspaceList(state, client.offset));
+  }
+  const {attention, rows, panes, search, filter} = mount.parts;
+  search.disabled = !writeToken(state);
+  filter.disabled = !writeToken(state);
+  renderWorkspaceAttention(state, attention, list(view.items));
+  const narrowed = client.query || client.filter !== "all" || client.offset;
+  const source = narrowed ? client.rows : client.rows || view;
+  const visible = workspacePriorityRows(list(source?.items));
+  const rowKey = JSON.stringify([visible, client.selected, client.loading, client.error, source?.next_offset, client.offset, writeToken(state) !== ""]);
+  if (rows.key !== rowKey) {
+    rows.key = rowKey;
+    const listStatus = element("p", client.loading ? "Searching…" : client.error || (visible.length ? "" : "No matching threads."), "subtle");
+    listStatus.setAttribute("role", "status");
+    rows.replaceChildren(listStatus);
+    for (const row of visible) {
+      if (typeof row.id !== "string") continue;
+      const card = element("div", null, "workspace-thread");
+      const button = element("button", row.title || row.source_id || row.id, "workspace-thread-title");
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(client.selected.includes(row.id)));
+      button.addEventListener("click", () => selectWorkspaceThread(state, row.id));
+      const meta = [v17Label(row.kind), row.attention ? "Needs input" : v17Label(row.status),
+        row.pinned ? "Pinned" : "", row.snoozed_until ? "Snoozed" : ""].filter(Boolean);
+      card.append(button, element("span", meta.join(" · "), "subtle"));
+      if (client.selected.length && !client.selected.includes(row.id)) {
+        const compare = action("Compare", () => selectWorkspaceThread(state, row.id, true));
+        compare.setAttribute("aria-label", `Compare ${row.title || row.source_id || row.id}`);
+        card.append(compare);
+      }
+      rows.append(card);
+    }
+    const pagination = element("div", null, "workspace-actions");
+    if (client.offset) pagination.append(action("Previous threads", () => refreshWorkspaceList(state, Math.max(0, client.offset - 40))));
+    if (Number.isInteger(source?.next_offset)) pagination.append(action("More threads", () => refreshWorkspaceList(state, source.next_offset)));
+    if (pagination.childElementCount) rows.append(pagination);
+  }
+
+  if (!client.selected.length) {
+    if (panes.dataset.selection !== "") {
+      panes.dataset.selection = "";
+      panes.replaceChildren(consoleCard("Choose a thread", "Open a thread to read its activity and use Compare to keep two conversations in view."));
+    }
+    return;
+  }
+  const selection = JSON.stringify(client.selected);
+  if (panes.dataset.selection !== selection) {
+    panes.dataset.selection = selection;
+    panes.dataset.count = String(client.selected.length);
+    panes.replaceChildren(...client.selected.map(() => element("section", null, "workspace-pane")));
+  }
+  for (const [index, id] of client.selected.entries()) {
+    const pane = panes.children[index];
+    const details = client.details.get(id);
+    if (!details) queueMicrotask(() => loadWorkspaceThread(state, id));
+    const row = details?.thread || visible.find((item) => item.id === id);
+    const session = row?.kind === "session" && v17Items(state, "sessions").items.find((item) => item.id === row.source_id);
+    const signature = JSON.stringify([details, row, session, Boolean(state.pending || state.retry || state.hold), Boolean(writeToken(state))]);
+    if (pane.key === signature || pane.contains(document.activeElement) && document.activeElement?.matches("textarea, input, select")
+        && pane.key && writeToken(state)) continue;
+    pane.key = signature;
+    renderWorkspaceThread(state, pane, id, details, row, session);
+  }
+}
+
+function renderWorkspaceAttention(state, mount, rows) {
+  const candidates = rows.filter(workspaceNeedsInput);
+  const directRuns = new Set(candidates.filter((row) => row.inbox_kind === "workflow_question").map((row) => row.run_id));
+  const matching = workspacePriorityRows(candidates.filter((row) => row.kind !== "orchestrator" || !directRuns.has(row.source_id))).slice(0, 5);
+  const connection = v17Client(state).connection;
+  const key = JSON.stringify([matching, Boolean(consoleSection(state, "subscriptions")), connection]);
+  if (mount.key === key) return;
+  mount.key = key;
+  const header = element("div", null, "workspace-section-heading");
+  header.append(element("h2", "Needs your input"), pageLink("Open decision inbox", "#inbox"));
+  if (consoleSection(state, "subscriptions")) header.append(pageLink("Subscription quotas", "#settings/subscriptions"));
+  const live = element("span", {live: "Live updates", connecting: "Connecting…", reconnecting: "Reconnecting", idle: "Saved state"}[connection], "subtle");
+  live.setAttribute("role", "status");
+  header.append(live);
+  const cards = element("div", null, "workspace-decision-cards");
+  for (const row of matching) {
+    const card = element("article", null, "workspace-decision");
+    const open = workspaceThreadDestination(row, true);
+    card.append(action(row.title || row.source_id || row.id, () => selectWorkspaceThread(state, row.id)),
+      element("p", [v17Label(row.kind), v17Label(row.status)].filter(Boolean).join(" · "), "subtle"),
+      pageLink(open.label, open.url));
+    cards.append(card);
+  }
+  mount.replaceChildren(header, cards.childElementCount ? cards : element("p", "No decisions in the current workspace view.", "subtle"));
+}
+
+function workspaceThreadDestination(row, decide = false) {
+  const id = encodeURIComponent(row.source_id || "");
+  if (row.inbox_kind === "workflow_question" && row.run_id) {
+    return {label: "Answer in Orchestrator", url: `#orchestrator/${encodeURIComponent(row.run_id)}`};
+  }
+  if (row.inbox_kind === "approval") return {label: "Review approval", url: `#inbox/${id}`};
+  if (row.kind === "orchestrator") return {label: decide ? "Review workflow" : "Open Orchestrator", url: `#orchestrator/${id}`};
+  if (row.kind === "session") return {label: "Open worker session", url: `#sessions/${id}`};
+  if (row.kind === "task" && row.run_id) return {label: "Open workflow task graph", url: `#orchestrator/${encodeURIComponent(row.run_id)}`};
+  if (row.kind === "task" && !decide) return {label: "Find task", url: "#tasks"};
+  return {label: "Review in Inbox", url: "#inbox"};
+}
+
+function renderWorkspaceThread(state, pane, id, details, row, session) {
+  const header = element("div", null, "workspace-section-heading");
+  const title = element("h2", row?.title || row?.source_id || "Thread");
+  title.tabIndex = -1;
+  header.append(title, action("Close thread", () => {
+    const client = workspaceClient(state);
+    client.selected = client.selected.filter((key) => key !== id);
+    client.details.delete(id);
+    renderAgentWorkspace(state, "workspace");
+    byId("workspace-v18").querySelectorAll(".workspace-pane h2")[0]?.focus();
+  }));
+  pane.replaceChildren(header);
+  if (details?.error) return pane.append(element("p", details.error, "subtle"));
+  if (!row) return pane.append(element("p", "Loading thread…", "subtle"));
+  const destination = workspaceThreadDestination(row);
+  const meta = element("div", null, "workspace-actions");
+  meta.append(badge(row.status, v17Label(row.status) || "Unknown"), element("span",
+    [v17Label(row.kind), providerLabel(row.provider) || v17Label(row.provider), v17Label(row.freshness)].filter(Boolean).join(" · "), "subtle"));
+  pane.append(meta);
+  if (row.activity_at) pane.append(element("p", `Activity ${at(row.activity_at)}`, "subtle"));
+  if (row.snoozed_until) pane.append(element("p", `Snoozed until ${at(row.snoozed_until)}`, "subtle"));
+  const links = element("div", null, "workspace-actions");
+  links.append(pageLink(destination.label, destination.url, "console-primary-link"));
+  pane.append(links);
+  if (details) {
+    if (row.inbox_kind === "approval") {
+      const grant = list(consoleSection(state, "governance")?.approvals).find(({id}) => id === row.source_id);
+      if (grant) pane.append(disclosed("Review execution grant", grantRecord(state, grant)));
+    }
+    if (row.inbox_kind === "question") {
+      const question = list(consoleSection(state, "governance")?.questions).find(({id}) => id === row.source_id);
+      if (question) pane.append(element("p", question.question),
+        question.answer ? element("p", question.answer) : consoleForm(state, "governance.answer", "Post answer", [
+          {id: "answer", label: "Your answer", multiline: true, maxLength: 1000}
+        ], ({answer}) => ({id: question.id, answer})));
+    }
+    if (details.run) renderWorkspaceConversation(state, pane, details.run);
+    else if (row.kind === "session") {
+      pane.append(element("p", "This view shows recorded worker activity and turn metadata.", "subtle"));
+      if (session) pane.append(disclosed("Worker controls and turns", renderV17SessionRow(state, session)));
+    }
+    const family = workspaceThreadTree(state, details);
+    if (family.childElementCount) pane.append(disclosed("Related threads", family));
+    const timeline = list(details.timeline);
+    if (timeline.length) pane.append(disclosed("Recorded activity", consoleRows(timeline, "", (entry) =>
+      consoleRecord(v17Label(entry.kind || entry.type || entry.event) || "Activity", [at(entry.at || entry.timestamp),
+        v17Label(entry.status)].join(" · ")))));
+    pane.append(disclosed("Organize thread", workspaceOrganizeControls(state, row)));
+  }
+}
+
+function workspaceThreadTree(state, details) {
+  const projection = list(consoleSection(state, "workspace")?.items);
+  const byParent = new Map();
+  for (const row of projection) {
+    if (!byParent.has(row.parent_id)) byParent.set(row.parent_id, []);
+    byParent.get(row.parent_id).push(row);
+  }
+  function branch(children, visited, isParent = false) {
+    const tree = element("ul", null, "workspace-relations");
+    for (const row of children) {
+      if (!row?.id || visited.has(row.id)) continue;
+      visited.add(row.id);
+      const line = element("li");
+      const label = isParent ? "Parent" : v17Label(row.kind);
+      line.append(action(`${label} · ${row.title || row.source_id || row.id}`,
+        () => selectWorkspaceThread(state, row.id, true)), element("span", v17Label(row.status), "subtle"));
+      const children = isParent ? [] : byParent.get(row.id) || [];
+      if (children.length) line.append(branch(children, visited));
+      tree.append(line);
+    }
+    return tree;
+  }
+  const visited = new Set([details.thread.id]);
+  const family = branch([details.parent], visited, true);
+  family.append(...branch(list(details.children), visited).children);
+  return family;
+}
+
+function workspaceOrganizeControls(state, row) {
+  const actions = element("div", null, "workspace-actions");
+  const base = {id: row.id, ...(row.revision != null ? {expected_revision: row.revision} : {})};
+  const control = (label, operation, extra = () => ({})) =>
+    consoleAction(label, "workspace.update", () => ({...base, operation, ...extra()}));
+  actions.append(control(row.pinned ? "Unpin thread" : "Pin thread", row.pinned ? "unpin" : "pin"));
+  const now = () => Date.now();
+  if (!row.settled) {
+    actions.append(control("Snooze 1 hour", "snooze", () => ({until: new Date(now() + 3600000).toISOString()})),
+      control("Settle thread", "settle"));
+  }
+  if (row.settled || row.snoozed_until) actions.append(control("Return to active", "reactivate"));
+  const organizer = element("div", null, "console-rows");
+  organizer.append(actions, consoleForm(state, "workspace.update", "Save display title", [
+    {id: "title", label: "Display title", maxLength: 80, required: false, value: row.custom_title ?? ""}
+  ], ({title}) => ({...base, operation: "rename", title: title || null})));
+  return organizer;
+}
+
+function renderWorkspaceConversation(state, pane, run) {
+  const log = element("div", null, "workspace-message-log");
+  log.setAttribute("role", "log");
+  log.setAttribute("aria-label", "Saved conversation messages");
+  log.tabIndex = 0;
+  for (const item of v17Messages(run)) {
+    const message = element("article", null, "workspace-message");
+    const author = item.author === "operator" ? "You" : item.author === "controller" ? "Orchestrator" : v17Label(item.author);
+    message.append(element("strong", author || "Recorded message"), element("p", item.text));
+    log.append(message);
+  }
+  if (log.childElementCount) {
+    pane.append(log);
+    log.scrollTop = log.scrollHeight;
+  }
+  const input = list(run.questions).find((question) => question.status === "open");
+  if (input?.id) pane.append(consoleForm(state, "orchestrator.answer", "Send answer", [
+    {id: "answer", label: input.text || "Answer the open decision", multiline: true, maxLength: 4000}
+  ], ({answer}) => ({id: run.id, question_id: input.id, answer})));
+  if (run.attention) pane.append(renderV17Decision(state, run));
+  const continuity = renderContinuityStatus(run);
+  if (continuity) pane.append(continuity);
+  if (run.policy && run.approval_digest) pane.append(disclosed("Review execution approval", renderV17PolicyReview(state, run)));
+  if (run.proposal?.id || run.quality?.run_id) {
+    const related = element("div", null, "workspace-actions");
+    if (run.proposal?.id) related.append(pageLink("Review candidate diff", `#review/${encodeURIComponent(run.proposal.id)}`));
+    if (run.quality?.run_id) related.append(pageLink("Review test evidence", `#review/${encodeURIComponent(run.proposal?.id || "")}/${encodeURIComponent(run.quality.run_id)}`));
+    pane.append(related);
+  }
+}

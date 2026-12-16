@@ -14,6 +14,8 @@
   <script src="./conversation-v17.js" defer></script>
   <script src="./review-v17.js" defer></script>
   <script src="./catalog-v17.js" defer></script>
+  <script src="./workspace-v18.js" defer></script>
+  <script src="./subscriptions-v18.js" defer></script>
   <script src="./dashboard.js" defer></script>
 </head>
 <body>
@@ -22,7 +24,8 @@
     <div class="brand"><span class="mark" aria-hidden="true">◈</span><span>Project OS</span></div>
     <button id="mobile-nav-toggle" type="button" aria-controls="primary-nav" aria-expanded="false">Menu</button>
     <nav id="primary-nav" aria-label="Dashboard">
-      <a href="#overview" aria-current="page">Home</a>
+      <a href="#workspace" aria-current="page">Workspace</a>
+      <a href="#overview">Home</a>
       <a href="#orchestrator">Orchestrator</a>
       <a href="#projects">Projects</a>
       <a href="#portfolio">Portfolio</a>
@@ -86,6 +89,7 @@
         <div id="task-list"></div>
       </section>
       <section id="onboarding" aria-label="Workspace settings" hidden></section>
+      <section id="workspace-v18" aria-label="Agent workspace" hidden></section>
       <section id="conversation-v17" aria-label="Project conversation" hidden></section>
       <section id="command-center" aria-label="Command center" hidden>
         <p id="command-announcement" class="visually-hidden" role="status" aria-live="polite"></p>

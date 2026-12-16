@@ -1,6 +1,7 @@
 "use strict";
 
 const pages = {
+  workspace: ["Agent workspace", "Follow your conversations, decisions, and delegated work in one place."],
   overview: ["Home", "See what needs your attention and where work stands."],
   orchestrator: ["Orchestrator", "Work through a goal, decisions, and evidence in one project conversation."],
   portfolio: ["Portfolio", "Review progress and decisions across enrolled workspaces."],
@@ -609,7 +610,12 @@ function openDetail(kind, id, trigger) {
 
 function route() {
   const [page, filter] = location.hash.slice(1).split("/");
-  return [Object.hasOwn(pages, page) ? page : "overview", Object.hasOwn(labels, filter) ? filter : "all"];
+  return [Object.hasOwn(pages, page) ? page : page ? "overview" : "workspace", Object.hasOwn(labels, filter) ? filter : "all"];
+}
+
+function consoleRoutePart(index) {
+  try { return decodeURIComponent(location.hash.slice(1).split("/")[index] || ""); }
+  catch { return ""; }
 }
 
 function missionRouteId() {
@@ -625,7 +631,7 @@ function render() {
   const emptyProject = snapshot && [snapshot.tasks, snapshot.missions, snapshot.queue, snapshot.releases]
     .every((rows) => list(rows).length === 0) && list(automationPlans()).length === 0;
   const starter = page === "overview" && emptyProject;
-  const simple = page === "settings" || (page === "overview" && (!snapshot || starter));
+  const simple = page === "workspace" || page === "settings" || (page === "overview" && (!snapshot || starter));
   const [title, description] = starter
     ? ["Your workspace is ready", "Start with a task or review your coding plans."]
     : pages[page];
@@ -720,6 +726,7 @@ function switchProject(event) {
   const id = event.target.value;
   if (id === selectedProject) return;
   clearEvidenceViews(currentConsole());
+  clearWorkspaceView(currentConsole());
   selectedProject = id;
   disconnectV17Events();
   renderProjectDirectory();
@@ -817,6 +824,7 @@ byId("refresh").addEventListener("click", () => {
   refresh();
   readProjectDirectory();
   refreshConsole();
+  refreshWorkspaceThreads(currentConsole());
   loadOnboarding({reload: true, preserveDraft: true});
 });
 byId("project-select").addEventListener("change", switchProject);
@@ -838,10 +846,19 @@ byId("mobile-nav-toggle").addEventListener("click", (event) => {
 });
 window.addEventListener("hashchange", () => {
   if (route()[0] !== "knowledge") clearEvidenceViews(currentConsole());
+  if (route()[0] !== "workspace") clearWorkspaceView(currentConsole());
   byId("mobile-nav-toggle").setAttribute("aria-expanded", "false");
   byId("status-filter").value = route()[1];
   byId("search").value = "";
   render();
+  if (location.hash === "#settings/subscriptions") {
+    const quotas = byId("subscription-settings");
+    if (quotas) {
+      quotas.tabIndex = -1;
+      quotas.focus();
+      return;
+    }
+  }
   byId("page-title").focus();
 });
 byId("status-filter").value = route()[1];
@@ -849,6 +866,10 @@ render();
 refresh();
 readProjectDirectory();
 document.addEventListener("visibilitychange", () => {
+  if (route()[0] === "workspace") {
+    if (document.hidden) clearWorkspaceView(currentConsole());
+    else { renderCommandCenter("workspace"); refreshWorkspaceThreads(currentConsole()); }
+  }
   if (document.hidden && route()[0] === "knowledge") {
     clearEvidenceViews(currentConsole());
     renderCommandCenter("knowledge");

@@ -79,17 +79,26 @@ def _managed_configuration_present(home):
 
 
 def _probe(binary, provider, model, *, scratch, timeout, usage_credits_disabled):
-    def report(reason, *, version=None, authenticated=False, plan=None):
-        return {
-            "available": authenticated, "provider": provider, "reason": reason,
-            "authenticated": authenticated, "plan": plan, **({"cli_version": version} if version is not None else {}),
-        }
-
     if not _valid_route(provider, model):
-        return report("invalid_provider_or_model")
-    # CLI auth status does not establish the account's extra-usage policy.
+        return _auth_report(provider, "invalid_provider_or_model")
+    # Authentication does not prove the account's extra-usage policy.
     if usage_credits_disabled is not True:
-        return report("claude_usage_credits_unverified")
+        return _auth_report(provider, "claude_usage_credits_unverified")
+    return _auth_status(binary, provider, scratch=scratch, timeout=timeout)
+
+
+def _auth_report(provider, reason, *, version=None, authenticated=False, plan=None):
+    return {
+        "available": authenticated, "provider": provider, "reason": reason,
+        "authenticated": authenticated, "plan": plan, **({"cli_version": version} if version is not None else {}),
+    }
+
+
+def _auth_status(binary, provider, *, scratch, timeout):
+    """Read native login metadata without attesting any dispatch or billing setting."""
+    def report(reason, **fields):
+        return _auth_report(provider, reason, **fields)
+
     if binary is None:
         return report("claude_executable_missing")
     wrapper = _isolated_runtime(scratch)

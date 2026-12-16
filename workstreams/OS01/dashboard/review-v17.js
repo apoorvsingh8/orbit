@@ -107,7 +107,9 @@ function renderV17Repository(state) {
       ["repository_id", "Repository"], ["target", "Branch"], ["base", "Current revision"], ["clean", "Working tree"]
     ]));
   }
-  const rows = list(view.items || view.proposals).filter((entry) => entry?.id && entry?.digest);
+  const target = consoleRoutePart(1);
+  if (target) card.append(pageLink("All proposals", "#review"));
+  const rows = list(view.items || view.proposals).filter((entry) => entry?.id && entry?.digest && (!target || target === entry.id));
   if (!rows.length) card.append(element("p", "No proposals yet. Start a repository workflow in Orchestrator.", "subtle"));
   else for (const entry of rows) card.append(reviewRepositoryProposal(state, entry));
   return card;
@@ -209,10 +211,13 @@ function renderV17Quality(state) {
   if (latestPreview?.result.scope && latestPreview.result.estimate) {
     card.append(reviewQualityAuthorization(state, latestPreview));
   }
+  const selectedRun = consoleRoutePart(2);
+  if (selectedRun) card.append(consoleAction("Load linked test evidence", "quality.status", {run_id: selectedRun}, {primary: true}));
   card.append(disclosed("Find an earlier check run", consoleForm(state, "quality.status", "Load check receipt", [
     reviewIdField("run_id", "Run ID")
   ])));
-  const latestRun = state.history.findLast(({action}) => ["quality.run", "quality.status"].includes(action))?.result;
+  const latestRun = state.history.findLast(({action, result}) =>
+    ["quality.run", "quality.status"].includes(action) && (!selectedRun || result?.run_id === selectedRun))?.result;
   if (latestRun?.run_id) {
     card.append(qualityReviewReceipt(latestRun));
     if (latestRun.evidence_sha256) {

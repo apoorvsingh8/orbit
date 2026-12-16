@@ -22,3 +22,9 @@ A direct interactive coding session and a Project OS-managed provider run have d
 From the project root, `claude --version` checks that Claude Code is installed. In an authorized local interactive Claude Code session, use `/skills` to identify `project-orchestrator`. Entering `/` and typing the skill name without submitting a prompt is also useful for checking discovery. Current Claude Code can prefer a same-named user or enterprise skill. Check its listed source if the command resolves unexpectedly. [Claude Code skill locations and precedence](https://code.claude.com/docs/en/skills)
 
 Hooks are a separate opt-in project configuration. The skill and installer work on their own. Follow the repository's hook operator guide if the project owner authorizes those hooks.
+
+## Testing with local tools
+
+For browser testing, open `docs/browser-testing.md` in the active Project OS toolkit. For native iOS testing, open `docs/ios-simulator-testing.md`. Both guides contain copyable prompts and evidence requirements. Use the browser or Xcode Simulator access already available in this Claude Code session. If UI interaction requires the operator, give the operator the exact steps and record the resulting evidence or pending check.
+
+Use `PROJECT-OS.md` or the setup receipt to locate the durable launcher and its parent installation directory. Read `current` there and open the guide in `releases/<current>/docs/`. In an extracted ZIP or toolkit checkout, open its root `docs/` directory. Run tests only against the authorized test target with synthetic data.

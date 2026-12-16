@@ -53,7 +53,7 @@ function disconnectV17Events() {
 
 function connectV17Events(state) {
   if (typeof EventSource !== "function") return;
-  const supported = ["orchestrator", "sessions", "repository", "portfolio"].some((key) => v17Items(state, key).available);
+  const supported = ["workspace", "orchestrator", "sessions", "repository", "portfolio"].some((key) => v17Items(state, key).available);
   if (!supported || !state.data?.project_id) return;
   if (v17Connection?.state === state) return;
   disconnectV17Events();
@@ -69,6 +69,7 @@ function connectV17Events(state) {
     connection.timer = setTimeout(() => {
       if (!active()) return;
       refreshConsole();
+      if (typeof refreshWorkspaceThreads === "function") refreshWorkspaceThreads(state);
       if (route()[0] === "orchestrator" && client.active) loadV17Conversation(state, client.active);
     }, 120);
   };
@@ -208,7 +209,8 @@ function renderV17Conversation(state, page) {
   const runs = visibleV17Runs(state);
   if (client.active && !runs.some(({id}) => id === client.active)) client.active = "";
   const requested = v17LinkedConversation();
-  if (requested && requested !== client.active && runs.some(({id}) => id === requested)) {
+  if (requested === "new") client.active = "";
+  if (requested !== "new" && requested && requested !== client.active && runs.some(({id}) => id === requested)) {
     client.active = requested;
     queueMicrotask(() => loadV17Conversation(state, requested));
   }
@@ -431,6 +433,8 @@ function renderV17RunControls(state, run) {
   summary.append(consoleFields(run, [["repository_id", "Repository"], ["phase", "Phase"], ["revision", "Revision"], ["repair_count", "Repair attempts"]]));
   if (run.approval?.expires) summary.append(element("p", `Workflow authority expires ${at(run.approval.expires)}.`, "subtle"));
   if (run.attention) summary.append(renderV17Decision(state, run));
+  const continuityStatus = typeof renderContinuityStatus === "function" ? renderContinuityStatus(run) : null;
+  if (continuityStatus) summary.append(continuityStatus);
   if (run.policy && run.approval_digest) summary.append(renderV17PolicyReview(state, run));
   if (["clarifying", "held", "awaiting_review", "paused"].includes(run.status)
       && !run.operation && run.replan_available !== false) {
@@ -565,7 +569,11 @@ function renderV17Sessions(state, page) {
   if (!sessions.available) return [consoleCard("Sessions unavailable", "The server has no session catalog for this workspace.")];
 
   const card = consoleCard("Project sessions", "Provider observations and managed turns have their own freshness and source.");
-  card.append(consoleRows(sessions.items, "No sessions recorded in this workspace.", (row) => renderV17SessionRow(state, row)));
+  const target = consoleRoutePart(1);
+  const entries = target ? sessions.items.filter(({id}) => id === target) : sessions.items;
+  if (target) card.append(pageLink("All sessions", "#sessions"));
+  card.append(consoleRows(entries, target ? "This session is unavailable in this workspace." : "No sessions recorded in this workspace.",
+    (row) => renderV17SessionRow(state, row)));
   card.append(disclosed("Adopt a session reference", consoleForm(state, "sessions.adopt", "Adopt reference", [
     {id: "id", label: "Project session ID", maxLength: 80},
     {id: "provider", label: "Observed provider", options: v17SessionProviders, value: "codex-subscription"},
@@ -741,12 +749,16 @@ function renderV17Policy(state, run, question) {
   const release = element("div", null, "console-rows");
   release.append(element("p", "An optional reviewer ID authorizes automatic merge after independent verification passes. Leave blank to review the exact candidate separately.", "subtle"),
     v17Labeled("Automatic release reviewer ID (optional)", reviewer));
+  const continuity = typeof createV18Continuity === "function" && consoleSection(state, "subscriptions")?.available !== false
+    && consoleSection(state, "subscriptions")
+    ? createV18Continuity(state, () => [planner.values(), ...workerForms.map((worker) => worker.values())], inferred?.continuity)
+    : null;
   const submit = element("button", "Save reviewed scope", "primary-button");
   const validation = element("p", "", "subtle");
   validation.setAttribute("role", "status");
   form.append(source, v17Labeled("Independent check profile", profile), planner.fieldset, workers, addWorker,
     v17Labeled("Maximum repair attempts", repairs), assertions, moreChecks, browser.node,
-    disclosed("Release approval options", release), submit, validation);
+    disclosed("Release approval options", release), ...(continuity ? [continuity.node] : []), submit, validation);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (submit.disabled || !v17ConversationIsWritable(state) || state !== currentConsole()) return;
@@ -765,7 +777,11 @@ function renderV17Policy(state, run, question) {
     }
     const scenario = browser.review(profile.value, scope);
     if (scenario === false) return;
+    let fallback;
+    try { fallback = continuity?.value(); }
+    catch (error) { validation.textContent = error.message; return; }
     const policy = {base: inspected.base, scope, planner: planner.values(), workers: team,
+      ...(fallback ? {continuity: fallback} : {}),
       profile: profile.value, max_repairs: Number(repairs.value),
       ...(checks.length ? {assertions: checks} : {}),
       ...(scenario ? {browser: scenario} : {}),
@@ -783,6 +799,10 @@ function renderV17Policy(state, run, question) {
           || scope.some((path) => !confirmed.includes(path)) || !basis || Array.isArray(basis)
           || Object.entries(basis).some(([path, digest]) => !scope.includes(path) || !/^[a-f0-9]{64}$/.test(digest))) {
         validation.textContent = "File evidence changed or is unavailable. Inspect the baseline and review the scope again.";
+        return;
+      }
+      if (fallback && Object.keys(basis).length) {
+        validation.textContent = "Automatic continuity supports new files only. Choose a new-file scope or turn off continuity.";
         return;
       }
       validation.textContent = "";
@@ -894,6 +914,19 @@ function renderV17PolicyReview(state, run) {
     row.firstElementChild.append(v17BudgetFields(route.estimate));
     return row;
   }));
+  if (run.policy.continuity) {
+    const bindings = consoleRows(run.policy.continuity.fallbacks, "", (binding) => {
+      const route = binding.route;
+      const row = consoleRecord(`${binding.from} → ${route.worker}`,
+        [route.provider, route.model, `${binding.from_account} → ${binding.account}`,
+          binding.switch_before_exhaustion ? "May switch before exhaustion" : "Switch only after exhaustion", ...list(route.roles)].filter(Boolean).join(" · "));
+      row.firstElementChild.append(v17BudgetFields(route.estimate), consoleFields(binding, [
+        ["complexity", "Workload"], ["from_estimated_percent", "Primary quota estimate (%)"], ["estimated_percent", "Alternate quota estimate (%)"]
+      ]));
+      return row;
+    });
+    card.append(disclosed("Automatic continuity in this approval", bindings));
+  }
   if (Object.keys(run.policy.basis || {}).length) {
     card.append(disclosed("Reviewed file digests", consoleRows(Object.entries(run.policy.basis), "",
       ([path, digest]) => consoleRecord(path, digest))));
