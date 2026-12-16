@@ -30,6 +30,8 @@ def parser():
     root.add_argument("--version", action="version", version=__version__)
     root.add_argument("--root", default=".")
     command = root.add_subparsers(dest="command", required=True)
+    from . import team
+    team.arguments(command)
     command.add_parser("command", help="Read one versioned command as JSON on stdin")
     console = command.add_parser("console", help="Read the versioned project console")
     console.add_argument("--project", help="Select an enrolled project by ID")
@@ -244,6 +246,9 @@ def mutation(store, state, args):
 
 
 def run(args):
+    if args.command == "team":
+        from . import team
+        return team.run(args)
     if args.command == "console":
         from .commands import console
 
@@ -299,6 +304,13 @@ def run(args):
         from workstreams.OS06.monitor import recovery_proposals
         report = monitor(state, utc_now(), args.stale_after)
         report["recovery_proposals"] = recovery_proposals(report)
+        from .team import activity, select
+        workers = activity(args.root, state)
+        if workers:
+            report["team"] = workers
+        available, _ = select(state, workers, state["tasks"])
+        if len(available) > 1 and sys.platform == "darwin":
+            report["parallel_suggestion"] = {"tasks": available, "next": "Preview scoped briefs with team before assignment"}
         return report
     state, event = store.transact(lambda current: mutation(store, current, args),
                                   creating=args.command in {"init", "adopt"})

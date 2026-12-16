@@ -570,7 +570,8 @@ function renderV17Sessions(state, page) {
 
   const card = consoleCard("Project sessions");
   const target = consoleRoutePart(1);
-  const entries = target ? sessions.items.filter(({id}) => id === target) : sessions.items;
+  const entries = target ? sessions.items.filter(({id}) => id === target) :
+    [...sessions.items].sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
   if (target) card.append(pageLink("All sessions", "#sessions"));
   card.append(consoleRows(entries, target ? "This session is unavailable in this workspace." : "No sessions recorded in this workspace.",
     (row) => renderV17SessionRow(state, row)));
@@ -587,7 +588,12 @@ function renderV17Sessions(state, page) {
 function renderV17SessionRow(state, row) {
   const card = consoleCard();
   const header = element("div", null, "work-detail-heading");
-  header.append(element("h2", row.id), badge(row.status, v17Label(row.status) || "Unknown"));
+  const latest = list(row.turns).at(-1);
+  const team = row.managed && row.worker === row.id && /^team-.+-[a-f0-9]{10}$/.test(row.id);
+  const title = team ? row.id.slice(5, -11) : row.id;
+  header.append(element("h2", title), badge(row.status, v17Label(row.status) || "Unknown"));
+  if (latest) header.append(badge(latest.status,
+    latest.status === "completed" ? "Result ready" : v17Label(latest.status)));
   card.append(header, consoleFields(row, [["provider", "Provider"], ["model", "Model"], ["worker", "Worker"],
     ["source", "Source"], ["freshness", "Freshness"], ["reason", "Reason"]]));
   if (row.observed_at) card.append(element("p", `Observed ${at(row.observed_at)}`, "subtle"));

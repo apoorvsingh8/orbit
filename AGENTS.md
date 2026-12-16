@@ -7,3 +7,5 @@ Read [CONTEXT.md](CONTEXT.md) for the code layout and test entry points. Keep th
 Use disposable workspaces and synthetic IDs, prompts, and provider receipts for tests. Keep local workspace state, host observations, credentials and private outputs out of repository commits. The regular test suite runs without an installed Codex CLI, a remote repository, or a background service. Tests that need an external process or a persistent monitor must use explicit opt-in and an isolated fixture.
 
 Treat saved project and service records as versioned interfaces. Update the relevant operator documentation when changing commands, event formats, approval, execution, or monitor behavior.
+
+For multi-part work, use the project-orchestrator skill to launch independent approved tasks with `orbit team`, report session IDs and monitor results. Assignment alone does not run a worker.

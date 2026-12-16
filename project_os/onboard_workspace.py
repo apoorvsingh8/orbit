@@ -146,6 +146,10 @@ when following its playbook. For local or manual work, use the same launcher and
 workspace root. If a selected host is unavailable, review another selected plan with the operator
 before changing routes. For mixed plans, use the preferred plan only as a recommendation.
 
+For multi-part requests use the project-orchestrator skill before assigning tasks. Check
+`monitor` for independent tasks, launch approved work with `team` and follow the session IDs
+in the dashboard under Sessions. Keep the coordinator in the original conversation.
+
 Plan settings do not grant account access, choose a model, approve work, or enable execution.
 Confirm the exact provider, model, scope, and approval through the normal Orbit workflow
 before starting a worker. Use monitor mode when no worker route has been agreed.

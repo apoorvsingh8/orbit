@@ -35,3 +35,31 @@ If the link is stale or the dashboard has stopped, reopen the same workspace and
 > Resume [workspace ID] at [item ID or supported local link]. Check [verification or evidence path]. Continue within [scope] and ask before crossing [approval boundary].
 
 If work is currently running, use the scope and lifecycle controls shown for that item. After an uncertain interruption, locate its receipt and verify whether the action took effect before sending another run. See [recovery and operations](operations.md#approve-work-and-recover-safely).
+
+## Parallel sessions
+
+Ask your coding agent to “split this into independent tasks, run the approved work in parallel and monitor the results.” The installed Codex and Claude Code skills coordinate the work from your current chat. On a Mac, open **Sessions** in the local Orbit dashboard to follow each worker. They run as isolated CLI processes. Your desktop chat sidebar can stay unchanged.
+
+Orbit checks pending tasks, completed dependencies, overlapping paths, current assignments and previous worker sessions. It proposes up to four independent tasks at once. You can use one approved subscription for multiple workers, or distribute tasks across both. For a mixed batch, sorted task IDs alternate between Claude and Codex. Include only routes you approve. A task assignment on its own never starts a subscription turn.
+
+### First use
+
+Use the launcher and workspace from setup. Check the [Claude subscription requirements](claude-code.md) and [native session policy](native-sessions.md). Existing policy and configuration take precedence. In an unconfigured workspace, after explicit opt-in, run `orbit --root WORKSPACE team --initialize`. Include `--claude-credits-off` only when enabling Claude with verified disabled Usage credits. This creates an approved-only workspace budget of four dispatches, 80,000 estimated tokens, 480 wall seconds, four slots and zero monetary admission. Each turn estimates 20,000 tokens, 120 seconds and one slot. Actual subscription consumption can differ. Review governance limits when exhausted.
+
+### Run and monitor
+
+The agent should use existing task IDs or create scoped tasks with `task add`. From the selected project folder, supply JSON on stdin to `orbit team`. Replace the placeholder with an exact eligible model. Provide enough context for each worker to respond without checkout access.
+
+```json
+{
+  "routes": {"codex": "EXACT_MODEL_ID"},
+  "tasks": {
+    "parser": "Propose a Python parser for unsigned decimal integers. Reject whitespace.",
+    "tests": "Draft boundary tests for parse_uint(text), which rejects whitespace and negative numbers."
+  }
+}
+```
+
+Review the selected tasks, submitted text, routes and estimates. Within explicit authorization, send the same JSON to `orbit team --approve DIGEST --follow --results`. The launcher registers a separate worker and a single-use grant per task. It reports session IDs and changes on stderr and returns a JSON summary on stdout. Omit `--results` for metadata only. Use the launcher's `link session SESSION_ID` for a specific session.
+
+If interrupted, read `orbit monitor` and reconnect using `orbit team --watch SESSION_ID OTHER_ID --results`. Check any blocked, stale or uncertain turn before attempting recovery. A finished turn can leave its runtime idle. **Result ready** means a candidate is available for review. The coordinating agent still needs to inspect it, apply authorized changes, test and record evidence. Preview the next batch after completing prerequisites. Existing session IDs stay attached to their tasks. Use approved session follow-ups for revisions.

@@ -17,6 +17,8 @@ Orbit installs under your user account. The selected project and its data stay i
 4. Check the installer result, including the workspace path, project ID and `install_dir`. If a selected tool needs attention, report its status. Leave an already-open dashboard tab in place. Otherwise open the reported loopback URL or give the user the URL or foreground command. Offer the [optional walkthrough](docs/onboarding.md#guided-setup) if they want help in the browser.
 5. Return to the user's original conversation with one next step. If asked to plan work, follow [the first workflow](docs/first-workflow.md) with the actual task. Present its exact scope before acting. For a new project that needs a reusable starting brief, use `--template general`, `software`, `research`, or `team` when running setup.
 
+For multi-part work, load the installed project-orchestrator skill. [Run independent tasks in parallel](docs/everyday-work.md#parallel-sessions) before assigning local work. Report the actual session IDs and follow the batch through review.
+
 For testing with Codex or Claude Code, use the [browser guide](docs/browser-testing.md) or [iOS Simulator guide](docs/ios-simulator-testing.md). Each includes a prompt to copy and instructions for recording evidence.
 
 ## Upgrade an existing installation

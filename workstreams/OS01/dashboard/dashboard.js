@@ -895,6 +895,11 @@ window.setInterval(() => {
     refreshEvidenceViews(currentConsole(), readV17Action);
   }
 }, 5000);
+// Keep short turns visible without replacing an in-progress form or open disclosure.
+window.setInterval(() => {
+  if (!document.hidden && route()[0] === "sessions" && !currentConsole().loading &&
+      !document.querySelector(".content details[open], .content :focus, dialog[open]")) refreshConsole();
+}, 2500);
 window.setInterval(() => {
   const interactiveFocus = document.activeElement?.matches(".content :is(button, input, textarea, select, summary, a), #project-select");
   if (!document.hidden && !byId("detail").open && !interactiveFocus) refresh();
