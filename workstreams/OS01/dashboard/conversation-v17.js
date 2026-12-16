@@ -218,7 +218,7 @@ function renderV17Conversation(state, page) {
   const detail = client.details.get(client.active);
   const active = chosen && (Date.parse(chosen.updated_at) > Date.parse(detail?.updated_at)
     ? {...detail, ...chosen} : {...chosen, ...detail});
-  if (active && !active.approval) {
+  if (active && !active.approval && !v17Approved(active)) {
     const approval = list(client.runEvents.get(active.id)?.items).findLast((row) => row.kind === "authorized");
     if (approval && Date.parse(approval.expires) > Date.now()) active.approval = {digest: approval.digest, expires: approval.expires};
   }
@@ -243,7 +243,7 @@ function renderV17Conversation(state, page) {
     mount.parts = {state, sidebar, header, log, actions, composer};
   }
   const {sidebar, header, log, actions, composer} = mount.parts;
-  const threadLinkKey = JSON.stringify([client.active, runs.map(({id, title, status, goal}) => [id, title, status, goal])]);
+  const threadLinkKey = JSON.stringify([client.active, runs.map(({id, title, custom_title, status, goal}) => [id, custom_title, title, status, goal])]);
   if (sidebar.key !== threadLinkKey) {
     sidebar.key = threadLinkKey;
     sidebar.replaceChildren(element("h2", "Conversations"));
@@ -254,7 +254,7 @@ function renderV17Conversation(state, page) {
     add.addEventListener("click", () => selectV17Conversation(state, "", true));
     sidebar.append(add);
     for (const row of runs) {
-      const button = element("button", row.title || row.goal || row.id, "v17-thread-link");
+      const button = element("button", v17GoalLabel(row), "v17-thread-link");
       button.type = "button";
       button.setAttribute("aria-pressed", String(row.id === client.active));
       button.addEventListener("click", () => selectV17Conversation(state, row.id));
@@ -264,9 +264,7 @@ function renderV17Conversation(state, page) {
   }
 
   const feedLabels = {live: "Live updates", connecting: "Connecting…", reconnecting: "Reconnecting · using saved state", idle: "Saved state"};
-  const title = active ? active.title || active.goal
-    || v17Messages(active).find((row) => (row.author || row.role) === "operator")?.text?.slice(0, 100)
-    || active.id : "Start with your goal";
+  const title = active ? v17GoalLabel(active) :"Start with your goal";
   const headingKey = JSON.stringify([title, client.connection, active?.status]);
   if (header.key !== headingKey) {
     header.key = headingKey;
@@ -381,17 +379,17 @@ function renderV17Composer(state, client, active, repositories, panel) {
   repo.disabled = !canWrite;
   repo.addEventListener("change", () => { client.repo = repo.value; });
   repoLabel.append(repo);
-  const label = element("label", "What do you want to accomplish?");
+  const label = element("label", "Your goal");
   const field = element("textarea");
   field.rows = 3;
   field.required = true;
   field.maxLength = 6000;
-  field.placeholder = "Describe the change, expected behavior, and any constraints.";
+  field.placeholder = "One or two sentences: what should be done?";
   field.value = client.draft;
   field.disabled = !canWrite;
   field.addEventListener("input", () => { client.draft = field.value; });
   label.append(field);
-  const submit = element("button", "Send goal", "primary-button");
+  const submit = element("button", "Start goal", "primary-button");
   submit.disabled = !canWrite;
   field.addEventListener("keydown", (event) => {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.isComposing) {
@@ -399,21 +397,68 @@ function renderV17Composer(state, client, active, repositories, panel) {
       form.requestSubmit();
     }
   });
-  form.append(repoLabel, label, submit);
+  const titleLabel = element("label", "Short title (optional)");
+  const titleField = element("input");
+  titleField.type = "text";
+  titleField.maxLength = 80;
+  titleField.placeholder = "Shown instead of the run ID";
+  titleField.value = client.titleDraft || "";
+  titleField.disabled = !canWrite;
+  titleField.addEventListener("input", () => { client.titleDraft = titleField.value; });
+  titleLabel.append(titleField);
+  form.append(repoLabel, titleLabel, label, submit);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const goal = field.value.trim();
     if (!goal || !repo.value || !v17ConversationIsWritable(state) || state !== currentConsole()) return;
-    const reply = await submitConsoleCommand("orchestrator.plan", {goal, repository_id: repo.value});
+    // Single printable line of at most 80 characters, matching the server rule; omitted when blank.
+    const title = v17SafeTitle(titleField.value);
+    const reply = await submitConsoleCommand("orchestrator.plan", {goal, repository_id: repo.value, ...(title ? {title} : {})});
     const saved = reply?.run || reply?.plan || reply;
     const id = conversationIdentity(saved);
     if (id && state === currentConsole()) {
+      client.titleDraft = "";
       client.details.set(id, saved);
       selectV17Conversation(state, id);
     }
   });
   if (!canWrite && !writeToken(state)) panel.append(element("p", "Open the installed dashboard to submit a goal.", "subtle"));
   panel.append(form);
+}
+
+function v17SafeTitle(value) {
+  return String(value ?? "").replace(/[^\P{C}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80).trim();
+}
+
+// Readable label for a goal/run. Explicit titles win; generated ids and missing titles
+// fall back to "Goal · <local date>" (or a short id suffix). Never reads goal text or messages.
+function v17GoalLabel(row) {
+  const ids = [row?.id, row?.source_id].filter((v) => typeof v === "string" && v);
+  const clean = (value) => v17SafeTitle(value);
+  const generated = (value) => !value || ids.includes(value) || /^(?:(?:run|goal|orchestrator)[\s_:-]+)+(?=[0-9a-f]*\d)[0-9a-f]{6,}$/i.test(value) || /^[0-9a-f]{12,}$/i.test(value);
+  for (const candidate of [row?.custom_title, row?.title]) {
+    const text = clean(candidate);
+    if (text && !generated(text)) return text;
+  }
+  for (const stamp of [row?.created_at, row?.created, row?.started_at, row?.updated_at, row?.at]) {
+    const time = typeof stamp === "string" || typeof stamp === "number" ? new Date(stamp).getTime() : NaN;
+    if (Number.isFinite(time) && time > 0) {
+      try {
+        return `Goal · ${new Date(time).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"})}`;
+      } catch { /* fall through to id suffix */ }
+    }
+  }
+  const tail = String(ids[0] || "").replace(/[^0-9a-z]/gi, "").slice(-4);
+  return tail ? `Goal · ${tail}` : "Goal";
+}
+
+// list_runs exposes a flat approval_expires; run detail carries approval.expires.
+function v17ApprovalExpiry(run) {
+  return run?.approval?.expires || run?.approval_expires || "";
+}
+
+function v17Approved(run) {
+  return Date.parse(v17ApprovalExpiry(run)) > Date.now();
 }
 
 function conversationInput(state, run) {
@@ -431,7 +476,8 @@ function renderV17RunControls(state, run) {
   const cards = [];
   const summary = consoleCard("Workflow");
   summary.append(consoleFields(run, [["repository_id", "Repository"], ["phase", "Phase"], ["revision", "Revision"], ["repair_count", "Repair attempts"]]));
-  if (run.approval?.expires) summary.append(element("p", `Workflow authority expires ${at(run.approval.expires)}.`, "subtle"));
+  if (v17ApprovalExpiry(run)) summary.append(element("p", `Workflow authority ${v17Approved(run) ? "expires" : "expired"} ${at(v17ApprovalExpiry(run))}.`, "subtle"));
+  summary.append(element("p", "To change this goal or queue more work, send your coding agent a message in chat.", "subtle"));
   if (run.attention) summary.append(renderV17Decision(state, run));
   const continuityStatus = typeof renderContinuityStatus === "function" ? renderContinuityStatus(run) : null;
   if (continuityStatus) summary.append(continuityStatus);
@@ -483,7 +529,7 @@ function renderV17Decision(state, run) {
   ]));
   if (attention.estimate) card.append(v17BudgetFields(attention.estimate));
   if (run.status === "awaiting_review" && attention.digest) {
-    const approved = run.approval?.expires;
+    const approved = v17Approved(run) ? v17ApprovalExpiry(run) : "";
     card.append(pageLink("Inspect repository diff and independent checks", "#review"),
       consoleForm(state, "orchestrator.release", "Authorize verified release", [
         {id: "reviewer", label: "Independent reviewer ID", maxLength: 80},
@@ -496,19 +542,25 @@ function renderV17Decision(state, run) {
 function renderV17RunActions(state, run) {
   const controls = element("div", null, "console-actions");
   const allowed = [];
-  if (run.status === "ready" && run.approval && Date.parse(run.approval.expires) > Date.now()) allowed.push("tick", "pause");
+  if (run.status === "ready" && v17Approved(run)) allowed.push("tick", "pause");
   if (run.status === "awaiting_review") allowed.push("pause");
   if (run.status === "paused") allowed.push("resume");
   if (run.operation && ["held", "uncertain"].includes(run.status)) allowed.push("reconcile");
   if (["clarifying", "ready", "awaiting_review", "paused", "held", "uncertain"].includes(run.status)) allowed.push("cancel");
-  const labels = {pause: "Pause workflow", resume: "Resume workflow", tick: "Advance one step",
-    cancel: "Cancel workflow", start: "Start reviewed workflow", reconcile: "Reconcile recorded state"};
+  const labels = {pause: "Pause", resume: "Resume", cancel: "Cancel goal",
+    start: "Start reviewed workflow", reconcile: "Reconcile recorded state"};
   for (const operation of Object.keys(labels)) {
     if (!allowed.includes(operation)) continue;
-    const action = consoleAction(labels[operation], `orchestrator.${operation}`, {id: run.id}, {primary: ["tick", "start"].includes(operation)});
+    const action = consoleAction(labels[operation], `orchestrator.${operation}`, {id: run.id}, {primary: ["resume", "start"].includes(operation)});
     controls.append(operation === "cancel" ? disclosed("Cancellation", action) : action);
   }
-  if (allowed.includes("tick")) controls.append(consoleAction("Advance workflow", "orchestrator.tick", {id: run.id, steps: 6}, {primary: true}));
+  if (allowed.includes("tick")) {
+    const manual = element("div", null, "console-rows");
+    manual.append(element("p", "Optional manual step, only needed when automatic progress is off. It runs once when you choose it.", "subtle"),
+      consoleAction("Advance one step", "orchestrator.tick", {id: run.id}, {}),
+      consoleAction("Advance up to 6 steps", "orchestrator.tick", {id: run.id, steps: 6}, {}));
+    controls.append(disclosed("Advanced: manual stepping", manual));
+  }
   return controls;
 }
 

@@ -136,6 +136,22 @@ def parser():
         sub.add_argument("--mode", choices=("monitor", "execute"), default="monitor")
         sub.add_argument("--interval", type=int, default=15)
         sub.add_argument("--fleet", action="store_true", help="Also monitor explicitly enrolled projects")
+    wake = command.add_parser("goal-wake", help="Durable periodic continuation of authorized goal runs")
+    wake_actions = wake.add_subparsers(dest="goal_action", required=True)
+    for name in ("status", "stop", "pause", "resume", "tick", "run"):
+        wake_actions.add_parser(name)
+    wake_start = wake_actions.add_parser("start")
+    wake_start.add_argument("--confirm-user-enabled", action="store_true",
+                            help="Required: the user explicitly asked for background continuation")
+    wake_start.add_argument("--interval", type=int, default=60)
+    wake_start.add_argument("--background", action="store_true",
+                            help="Keep a detached single-instance runner waking until stopped (POSIX)")
+    wake_start.add_argument("--max-runs", type=int, default=None,
+                            help="Optional lower cap on runs per wake (default: all eligible runs)")
+    wake_start.add_argument("--max-wakes", type=int, default=1000)
+    wake_start.add_argument("--hours", type=int, default=12)
+    wake_start.add_argument("--run", action="append", default=[], help="Limit to this run ID (repeatable)")
+    wake_start.add_argument("--after", action="append", default=[], help="RUN:DEPENDENCY must complete first")
     queue = command.add_parser("queue").add_subparsers(dest="action", required=True)
     queue.add_parser("list")
     queue.add_parser("add").add_argument("file")
@@ -271,6 +287,14 @@ def run(args):
                 "Service execution and background monitoring require a POSIX host")
         from .service import supervise
         return supervise(args.root, args)
+    if args.command == "goal-wake":
+        require(os.name == "posix" or args.goal_action != "run", "The wake runner requires a POSIX host")
+        if args.goal_action == "start" and args.background:
+            require(os.name == "posix", "Background goal wake requires a POSIX host")
+            from .goal_runner import start_background
+            return start_background(args.root, args)
+        from .goal_wake import manage
+        return manage(args.root, args)
     if args.command == "queue":
         from .service import manage
         return manage(args.root, args)
@@ -318,12 +342,18 @@ def run(args):
                 return report
             report["parallel_suggestion"] = {
                 "tasks": available, "suggested_roles": {k: role_for(state["tasks"][k], "") for k in available},
-                "next": "Submit scoped briefs to team --auto --results" if auto else "Preview scoped briefs with team before assignment"}
+                "next": "Submit scoped briefs to team --start-now" if auto else "Preview scoped briefs with team before assignment"}
         return report
     state, event = store.transact(lambda current: mutation(store, current, args),
                                   creating=args.command in {"init", "adopt"})
     if args.command == "assign":
         return state["tasks"][args.task]["assignment"]
+    if args.command == "complete":
+        try:  # best effort: only re-wakes a consumer that was explicitly started earlier
+            from . import team_queue
+            team_queue.notify_completed(args.root)
+        except Exception:
+            pass
     return event
 
 

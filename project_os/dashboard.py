@@ -17,6 +17,7 @@ from .coordination import observations
 from .model import monitor, utc_now
 from .settings_api import (PATH as SETTINGS_PATH, CSRF_HEADER, SettingsAPI, SettingsError,
                            _check_origin, loopback_origin)
+from .service_store import timestamp
 from .store import Store, encode
 from .projects import ProjectRegistry, public as project_directory
 from .host_runtime import summary as host_summary
@@ -50,6 +51,77 @@ def registry(root):
     ]
 
 
+def goal_wake_status(root):
+    """Read-only, failure-isolated view of the periodic goal wake (no paths, no mutation)."""
+    try:
+        from . import goal_wake
+
+        store = Store(root)
+        if not store.events.is_dir():
+            return {"state": "off"}
+        state = goal_wake.load(store)
+        if state is None:
+            return {"state": "off"}
+        now = utc_now()
+        expired = state["enabled"] and timestamp(state["expires_at"]) <= timestamp(now)
+        label = ("expired" if expired else "paused" if state["enabled"] and state["paused"]
+                 else "enabled" if state["enabled"] else "stopped")
+        # Probing the runner lock would create its file; only probe when it already exists.
+        runner_file = goal_wake.paths(store)[2]
+        runner = goal_wake.running(store) if runner_file.exists() else False
+        result = state.get("last_result") or {}
+        text = lambda value: value if isinstance(value, str) and len(value) <= 80 else None
+        return {"state": label, "runner_active": runner,
+                "interval_seconds": state["interval_seconds"], "max_runs_per_wake": state["max_runs_per_wake"],
+                "wakes": state["wakes"], "max_wakes": state["max_wakes"], "expires_at": state["expires_at"],
+                "last_wake_at": state["last_wake_at"], "stop_reason": text(state.get("stop_reason")),
+                "scope": [item for item in state.get("scope", []) if text(item)][:50],
+                "after": {key: [dep for dep in value if text(dep)]
+                          for key, value in list(state.get("after", {}).items())[:50] if text(key)},
+                "last_result": {"at": result.get("at"),
+                                "advanced": [item for item in result.get("advanced", []) if text(item)][:50],
+                                "skipped": {key: text(value) for key, value in list(result.get("skipped", {}).items())[:50]},
+                                "errors": {key: text(value) for key, value in list(result.get("errors", {}).items())[:50]}
+                                } if result else None}
+    except Exception:
+        return {"state": "unavailable"}
+
+
+QUEUE_QUIET = ("", "Waiting", "Requeued")
+SAFE_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
+
+
+def queue_status(root):
+    """Read-only, sanitized team queue summary. Never creates files and never exposes briefs or notes."""
+    try:
+        store = Store(root)
+        path = store.directory / "team-queue" / "queue.json"
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 5_000_000:
+            return {"state": "off"}
+        queue = json.loads(path.read_text(encoding="utf-8"))
+        counts = {"pending": 0, "steer": 0, "blocked": 0, "dispatched": 0}
+        workers = []
+        for item in queue["items"][:500]:
+            state = item["state"]
+            if state == "queued":
+                counts["blocked" if item.get("note") not in QUEUE_QUIET else "pending"] += 1
+                counts["steer"] += bool(item.get("follows")) or bool(item.get("steers"))
+            elif state == "failed":
+                counts["blocked"] += 1
+            elif state in ("dispatching", "dispatched"):
+                counts["dispatched"] += 1
+                session = item.get("session")
+                if state == "dispatched" and isinstance(session, str) and SAFE_REF.fullmatch(session) \
+                        and SAFE_REF.fullmatch(str(item["id"])) and len(workers) < 20:
+                    workers.append({"task": item["id"], "session": session})
+        paused = bool(queue.get("paused"))
+        total = sum(counts.values()) - counts["steer"]
+        return {"state": "paused" if paused else "active" if total else "idle", "paused": paused,
+                **counts, "workers": workers, "error": bool(queue.get("error"))}
+    except Exception:
+        return {"state": "unavailable"}
+
+
 def status(root, *, federation=True):
     from .service import freshness, snapshot
 
@@ -76,7 +148,8 @@ def status(root, *, federation=True):
             "tasks": tasks, "agents": list(state.get("agents", {}).values()),
             "releases": list(state["releases"].values()), "workstreams": rows,
             "projects": project_directory(root) if federation else [],
-            "host_sync": host, **snapshot(root, observed)}
+            "host_sync": host, "goal_wake": goal_wake_status(root),
+            "team_queue": queue_status(root), **snapshot(root, observed)}
 
 
 class LoopbackHTTPServer(ThreadingHTTPServer):

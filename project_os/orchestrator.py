@@ -308,16 +308,24 @@ def suggest(store, payload):
             "portfolio_recommendation_available": bool(portfolio)}
 
 
+def display_title(value):
+    """Optional operator-authored single-line label; never derived from the goal or messages."""
+    require(isinstance(value, str) and value == value.strip() and 1 <= len(value) <= 80
+            and all(char.isprintable() for char in value), "Title must be 1 to 80 printable characters on one line")
+    return value
+
+
 def new_run(store, payload):
-    fields(payload, ("goal", "repository_id"), ("id", "policy"))
+    fields(payload, ("goal", "repository_id"), ("id", "policy", "title"))
     identity = payload.get("id", "goal-" + token_hex(9))
+    title = display_title(payload["title"]) if "title" in payload else None
     require(payload["repository_id"] == "root", "Use the initialized root repository")
     goal = text(payload["goal"])
     requested = policy(payload["policy"]) if "policy" in payload else None
 
     def create(previous):
         require(previous is None, "Orchestration ID already exists")
-        row = {"schema_version": VERSION, "id": identity, "project": project_id(store),
+        row = {"schema_version": VERSION, "id": identity, "project": project_id(store), "title": title,
                "repository_id": payload["repository_id"], "goal": goal, "policy": requested,
                "status": "ready" if requested else "clarifying", "phase": "planning",
                "revision": 1, "repair_count": 0, "messages": [], "events": [], "tasks": {},
@@ -343,6 +351,9 @@ def question(row, identity, message):
 def public(row, *, conversation_visible=False):
     value = {name: row[name] for name in ("id", "project", "repository_id", "status", "phase",
                                            "revision", "repair_count", "updated_at")}
+    title = row.get("title")
+    value["title"] = title if isinstance(title, str) and 1 <= len(title) <= 80 else None
+    value["approval_expires"] = (row.get("approval") or {}).get("expires")
     value["questions"] = [{key: item[key] for key in ("id", "status", "text")} for item in row["questions"]]
     value["tasks"] = [{name: task[name] for name in ("id", "role", "scope", "dependencies", "status", "worker")}
                       for task in row["tasks"].values()]
@@ -1241,12 +1252,25 @@ def list_runs(store):
     return [read(path, None) for path in sorted(directory(store).glob("*.json"))]
 
 
-def tick_due(root, *, limit=4):
-    """Execute-mode service entry point. At most one step per authorized run."""
+def tick_due(root, *, limit=None):
+    """Execute-mode service entry point. At most one step per authorized run.
+
+    Once a goal wake was ever configured for the project it is the single authority: this delegates to
+    its guarded, interval-checked wake (scope, dependencies, pause, expiry, no double dispatch) and
+    fails safe (0) when stopped, expired or unreadable. Never-configured projects keep legacy behavior.
+    ``limit`` is an optional lower operator cap; by default all eligible runs are served.
+    """
+    from . import goal_wake
+
     store = Store(root)
+    delegated = goal_wake.service_wake(store, limit=limit)
+    if delegated is not None:
+        return delegated
     pending = [row for row in list_runs(store) if row.get("approval") and row["status"] == "ready"]
     progressed = 0
-    for row in sorted(pending, key=lambda item: (max(item["updated_at"], item.get("continuity_last_scan", "")), item["id"]))[:limit]:
+    ordered = sorted(pending, key=lambda item: (max(item["updated_at"], item.get("continuity_last_scan", "")), item["id"]))
+    require(limit is None or (type(limit) is int and limit >= 0), "Run limit must be a nonnegative integer")
+    for row in ordered[:limit]:
         updated = tick(store, row["id"], scheduled=True)
         progressed += len(updated["events"]) != len(row["events"])
     return progressed

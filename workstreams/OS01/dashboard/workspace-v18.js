@@ -5,10 +5,11 @@ const workspaceFilters = [["all", "All threads"], ["attention", "Needs input"], 
   ["pinned", "Pinned"], ["snoozed", "Snoozed"], ["settled", "Settled"]];
 
 function workspaceStarter(prompt = "Read this project's instructions and use its installed Orbit. Draft a workflow for [the outcome I want] and show me the plan and any decisions before starting work.",
-  heading = "Start in Codex or Claude Code", label = "Copy starter prompt") {
+  heading = "Start in Codex or Claude Code", label = "Copy starter prompt", compact = false) {
   const panel = element("section", null, "workspace-starter");
   const title = element("h3", heading);
-  const request = element("p", prompt, "workspace-starter-text");
+  // Compact mode hides the long prompt text; copying (or the manual fallback) still carries it in full.
+  const request = compact ? null : element("p", prompt, "workspace-starter-text");
   const controls = element("div", null, "workspace-actions");
   const status = element("span", null, "subtle");
   status.setAttribute("role", "status");
@@ -32,7 +33,7 @@ function workspaceStarter(prompt = "Read this project's instructions and use its
   });
   copy.className = "primary-button";
   controls.append(copy, status);
-  panel.append(title, request, manual, controls);
+  panel.append(title, ...(request ? [request] : []), manual, controls);
   return panel;
 }
 
@@ -229,29 +230,7 @@ function renderAgentWorkspace(state, page) {
   const sessions = v17Items(state, "sessions");
   const sessionRows = list(sessions?.items);
   const name = snapshot?.project?.id || state.scope || hostProject;
-  const overview = mount.parts.overview;
-  const key = JSON.stringify([name, tasks, sessions?.available, sessionRows.map(r => [r.id, r.status]), projectDirectory]);
-  if (overview.signature !== key) {
-    overview.signature = key;
-    const open = tasks.filter(t => t.status !== "completed");
-    const header = element("div", null, "workspace-section-heading");
-    header.append(element("h2", name), badge("current", (tasks.length - open.length) + " of " + tasks.length + " done"));
-    const links = element("div", null, "workspace-actions");
-    links.append(pageLink("Tasks · " + tasks.length, "#tasks", "secondary-link"),
-      pageLink(sessions?.available === false || !sessions ? "Sessions" : "Sessions · " + sessionRows.length, "#sessions", "secondary-link"),
-      pageLink("New workflow", "#orchestrator/new", "console-primary-link"),
-      pageLink("Projects · " + (1 + projectDirectory.filter(p => p.id !== hostProject).length), "#projects", "secondary-link"));
-    overview.replaceChildren(header, links);
-    const ordered = [...open, ...tasks.filter(t => t.status === "completed").reverse()];
-    for (const task of ordered.slice(0, 6)) {
-      const row = element("div", null, "project-task");
-      row.append(taskButton(task));
-      if (task.agent) row.append(element("span", task.agent, "subtle"));
-      row.append(badge(taskStatus(task)));
-      overview.append(row);
-    }
-    if (ordered.length > 6) overview.append(pageLink("View all tasks", "#tasks", "secondary-link"));
-  }
+  renderWorkspaceOverview(state, mount.parts.overview, {name, tasks, sessions, sessionRows, rows: list(view.items)});
   const firstUse = !client.selected.length && !narrowed && !list(view.items).length
     && !Object.values(view.sources || {}).includes("unavailable");
   shell.hidden = firstUse && Boolean(tasks.length || sessionRows.length || list(snapshot?.workstreams).length);
@@ -272,7 +251,7 @@ function renderAgentWorkspace(state, page) {
     for (const row of visible) {
       if (typeof row.id !== "string") continue;
       const card = element("div", null, "workspace-thread");
-      const button = element("button", row.title || row.source_id || row.id, "workspace-thread-title");
+      const button = element("button", workspaceRowLabel(row), "workspace-thread-title");
       button.type = "button";
       button.setAttribute("aria-pressed", String(client.selected.includes(row.id)));
       button.addEventListener("click", () => selectWorkspaceThread(state, row.id));
@@ -288,7 +267,7 @@ function renderAgentWorkspace(state, page) {
       if (client.selected.length && !client.selected.includes(row.id)) {
         const compare = action("Compare", () => selectWorkspaceThread(state, row.id, true));
         compare.classList.add("compare-button");
-        compare.setAttribute("aria-label", `Compare ${row.title || row.source_id || row.id}`);
+        compare.setAttribute("aria-label", `Compare ${workspaceRowLabel(row)}`);
         card.append(compare);
       }
       rows.append(card);
@@ -323,7 +302,7 @@ function renderAgentWorkspace(state, page) {
         actions.append(repositoryReady && writeToken(state)
           ? pageLink("New workflow", "#orchestrator/new", "secondary-link")
           : pageLink("Open Orchestrator", "#orchestrator", "secondary-link"));
-        card.append(workspaceStarter(), actions);
+        card.append(actions);
       }
       panes.replaceChildren(card);
     }
@@ -353,6 +332,233 @@ function renderAgentWorkspace(state, page) {
     }
     if (focusWasOnHeading) pane.querySelector("h2")?.focus({preventScroll: true});
   }
+}
+
+const workspaceTerminal = new Set(["completed", "cancelled", "canceled", "failed", "done", "settled"]);
+const workspaceRunning = new Set(["assigned", "running", "in_progress", "claimed", "executing"]);
+
+const workspaceAutoPrompt = "Use this project's installed Orbit. Draft a workflow for [the outcome I want] and show me the plan and any decisions before starting work. After I approve it, ask me whether to enable automatic progress, and tell me the check interval and when it expires before you turn it on.";
+
+// Orchestrator task states are queued, running and completed; a queued task only
+// starts when its run is ready with a current approval and its dependencies completed.
+function workspaceTaskGroup(task, byId, run) {
+  const status = task.status;
+  if (status === "completed" || status === "done") return "done";
+  if (status === "paused" || run?.status === "paused") return "paused";
+  if (workspaceRunning.has(status)) return "running";
+  if (["blocked", "needs_input", "awaiting_input", "awaiting_review"].includes(status)) return "needs";
+  if (run && ["clarifying", "held", "uncertain", "awaiting_review"].includes(run.status)) return "needs";
+  const deps = list(task.dependencies);
+  const unmet = deps.some((dep) => {
+    const found = byId.get(dep);
+    return !found || !["completed", "done"].includes(found.status);
+  });
+  if (unmet || task.ready === false) return "waiting";
+  if (run && run.status === "ready" && !workspaceApproved(run)) return "waiting";
+  return "planned";
+}
+
+// list_runs exposes a flat approval_expires; the full detail carries approval.expires.
+function workspaceApprovalExpiry(run) {
+  return run?.approval?.expires || run?.approval_expires || "";
+}
+
+function workspaceApproved(run) {
+  return Date.parse(workspaceApprovalExpiry(run)) > Date.now();
+}
+
+// True when the scheduler is running and covers this run, so no manual advance is needed.
+function workspaceAutoDrives(run, wake) {
+  if (!wake || wake.state !== "enabled" || !wake.runner_active) return false;
+  return !list(wake.scope).length || wake.scope.includes(run.id);
+}
+
+function workspaceWhen(value) {
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? new Date(time).toLocaleString([], {dateStyle: "medium", timeStyle: "short"}) : "unknown time";
+}
+
+// Goal rows get a readable fallback; other kinds keep their own title.
+function workspaceRowLabel(row) {
+  return row?.kind === "orchestrator" ? v17GoalLabel(row) : row.title || row.source_id || row.id;
+}
+
+function workspaceInterval(seconds) {
+  if (!Number.isFinite(seconds)) return "regularly";
+  return seconds % 3600 === 0 ? `${seconds / 3600} h` : seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`;
+}
+
+// Describe automatic progress for one run. Never claims that pausing stops a turn already underway.
+function workspaceWakeSummary(run, wake) {
+  const prompt = {label: "Copy prompt to enable", prompt: workspaceAutoPrompt};
+  if (!wake || wake.state === "unavailable") return {text: "Automatic progress status is unavailable. Manual advance still works.", tone: "subtle"};
+  if (wake.state === "off" || wake.state === "never_enabled") return {text: "Automatic progress is off.", prompt};
+  if (!run) return {text: `Automatic progress is ${wake.state}.`, tone: "subtle"};
+  if (list(wake.scope).length && !wake.scope.includes(run.id)) {
+    return {text: "Automatic progress is configured for other workflows, not this one.", tone: "subtle"};
+  }
+  if (wake.state === "stopped") return {text: "Automatic progress was stopped. Ask your agent to enable it again.", prompt};
+  if (wake.state === "expired") return {text: `Automatic progress expired ${workspaceWhen(wake.expires_at)}. Ask your agent to enable it again.`, prompt};
+  if (wake.state === "paused") {
+    return {text: "Automatic progress is paused: no new automatic steps start. A step already underway may still finish.", tone: "subtle"};
+  }
+  const blockers = {approval_expired: "approval expired. Review and approve the plan again",
+    operation_pending: "a step is still finishing", dependency_incomplete: "waiting on an earlier workflow to finish"};
+  const last = wake.last_result;
+  const skipped = last?.skipped?.[run.id];
+  const failed = last?.errors?.[run.id];
+  const pending = list(wake.after?.[run.id]);
+  let tail = last
+    ? failed ? " Last check could not advance this workflow."
+      : skipped ? ` Last check skipped it: ${blockers[skipped] || "not ready"}.`
+        : list(last.advanced).includes(run.id) ? ` Last check advanced it at ${workspaceWhen(last.at)}.`
+          : ` Last check ran at ${workspaceWhen(last.at)} with nothing to advance.` : " No check has run yet.";
+  if (!skipped && pending.length && run.status === "ready") tail += ` It waits for ${pending.length} other workflow${pending.length === 1 ? "" : "s"}.`;
+  if (!wake.runner_active) {
+    return {text: `Automatic progress is configured but not running, so nothing advances on its own. Ask your agent to start the wake runner.${tail}`, prompt: {label: "Copy prompt to start it", prompt: "Use this project's installed Orbit. Check whether automatic progress is configured, then start its runner and tell me when it is running."}};
+  }
+  return {text: `Automatic progress is active: checks every ${workspaceInterval(wake.interval_seconds)} until ${workspaceWhen(wake.expires_at)}.${tail}`, tone: "ok"};
+}
+
+function workspaceRunSummary(run, wake) {
+  const label = v17Label(run.status) || "Unknown";
+  const id = encodeURIComponent(run.id);
+  const open = {label: "Open workflow", url: `#orchestrator/${id}`};
+  const summaries = {
+    clarifying: ["Orbit needs your answer before it can plan.", {label: "Answer question", url: open.url}],
+    ready: workspaceApproved(run)
+      ? workspaceAutoDrives(run, wake)
+        ? ["Plan approved. Automatic progress advances it on its own.", {label: "Open workflow", url: open.url}]
+        : ["Plan approved. Open the workflow and choose Advance to let agents work.", {label: "Advance workflow", url: open.url}]
+      : [workspaceApprovalExpiry(run) ? "Approval expired. Review the plan and approve it again to continue."
+        : "Plan drafted. Review and approve it to start.", {label: "Review plan", url: open.url}],
+    awaiting_review: ["Work is done and waits for your independent review.", {label: "Review changes", url: "#review"}],
+    paused: ["Paused. Nothing runs until you resume.", open],
+    held: ["Stopped to protect your project. Check recorded state.", open],
+    uncertain: ["Outcome is unclear. Reconcile recorded state.", open],
+    running: ["Agents are working on it now.", open], active: ["Agents are working on it now.", open]
+  };
+  const [text, link] = summaries[run.status] || [`Status: ${label}.`, open];
+  return {label, text: run.attention?.message || text, link};
+}
+
+// Compact worker queue line from the sanitized team_queue snapshot (counts and session refs only).
+function workspaceQueueSummary(queue) {
+  if (!queue || ["off", "unavailable", "idle"].includes(queue.state)) return null;
+  const parts = [["pending", "pending"], ["steer", "steer"], ["blocked", "blocked"], ["dispatched", "dispatched"]]
+    .filter(([key]) => Number(queue[key]) > 0).map(([key, label]) => `${Number(queue[key])} ${label}`);
+  if (queue.paused) parts.unshift("paused");
+  if (!parts.length) return null;
+  return {text: "Worker queue: " + parts.join(" · "), workers: list(queue.workers).slice(0, 20)};
+}
+
+function renderWorkspaceOverview(state, overview, {name, tasks, sessions, sessionRows, rows}) {
+  const runs = typeof visibleV17Runs === "function" ? visibleV17Runs(state) : [];
+  const live = runs.filter((run) => !workspaceTerminal.has(run.status));
+  const rank = (run) => (run.attention ? 3 : 0) + (run.status === "clarifying" ? 2 : 0) + (workspaceRunning.has(run.status) ? 1 : 0);
+  const active = [...live].sort((a, b) => rank(b) - rank(a))[0];
+  const runTasks = list(active?.tasks);
+  const pool = runTasks.length ? runTasks : tasks;
+  const byId = new Map(pool.map((task) => [task.id, task]));
+  const counts = {needs: 0, running: 0, planned: 0, waiting: 0, paused: 0, done: 0};
+  for (const task of pool) counts[workspaceTaskGroup(task, byId, runTasks.length ? active : null)] += 1;
+  // Human label only: the workspace projection title or run title. Never the goal transcript.
+  const projected = active && rows.find((row) => row.kind === "orchestrator" && row.source_id === active.id);
+  // Order: user-chosen title, run title, then the projected title (which may be a generic Run ID).
+  const goalLabel = active && v17GoalLabel({...active, custom_title: projected?.custom_title || active.custom_title,
+    title: active.title || projected?.title, created_at: active.created_at || projected?.created_at, updated_at: active.updated_at || projected?.updated_at});
+  const wake = typeof snapshot !== "undefined" ? snapshot?.goal_wake : null;
+  // An open question outranks automatic-progress setup, so hide the setup line until it is answered.
+  const needsAnswer = Boolean(active) && active.status === "clarifying";
+  const wakeView = active && !needsAnswer ? workspaceWakeSummary(active, wake) : null;
+  const queueView = workspaceQueueSummary(typeof snapshot !== "undefined" ? snapshot?.team_queue : null);
+  const inputRows = rows.filter(workspaceNeedsInput).length;
+  counts.needs = Math.max(counts.needs, inputRows, active?.attention || list(active?.questions).some((q) => q.status === "open") ? 1 : 0);
+  const allowed = active && (active.status === "paused" ? "resume"
+    : ((active.status === "ready" && workspaceApproved(active))
+      || active.status === "awaiting_review") ? "pause" : "");
+  const summary = active ? workspaceRunSummary(active, wake) : null;
+  const mayWrite = Boolean(writeToken(state));
+  const busy = Boolean(state.pending || state.retry || state.hold);
+  const key = JSON.stringify([name, tasks, sessions?.available, sessionRows.map((r) => [r.id, r.status]), projectDirectory,
+    active && [active.id, goalLabel, active.status, active.attention, workspaceApprovalExpiry(active), runTasks.map((t) => [t.id, t.status, t.dependencies, t.ready])],
+    counts, allowed, mayWrite, busy, wakeView, queueView]);
+  if (overview.signature === key) return;
+  overview.signature = key;
+  overview.classList.toggle("project-summary-idle", !active);
+
+  const header = element("div", null, "workspace-section-heading");
+  header.append(element("h2", name), summary ? badge(active.status, summary.label) : badge("current", `${counts.done} of ${tasks.length} tasks done`));
+  const goal = element("div", null, "project-goal");
+  if (active) {
+    goal.append(element("p", "Current goal", "project-kicker"),
+      element("h3", goalLabel, "project-goal-title"),
+      element("p", summary.text, "project-next"));
+    if (wakeView) {
+      goal.append(element("p", wakeView.text, `project-wake${wakeView.tone ? ` project-wake-${wakeView.tone}` : ""}`));
+      if (wakeView.prompt) {
+        goal.append(workspaceStarter(wakeView.prompt.prompt, "Automatic progress", wakeView.prompt.label, true));
+      }
+    }
+    goal.append(element("p", "To change this goal or queue more work, send your coding agent a message in chat.", "subtle project-chat-hint"));
+    const controls = element("div", null, "workspace-actions");
+    controls.append(pageLink(summary.link.label, summary.link.url, "console-primary-link"));
+    if (allowed) controls.append(consoleAction(allowed === "pause" ? "Pause workflow" : "Resume workflow",
+      `orchestrator.${allowed}`, {id: active.id}));
+    if (!mayWrite) controls.append(element("span", "Read-only view", "subtle"));
+    goal.append(controls);
+  } else {
+    goal.append(element("p", "Current goal", "project-kicker"), element("h3", "No active goal", "project-goal-title"),
+      element("p", "Send your coding agent the outcome you want in chat. Orbit drafts a plan for you to review before any work starts.", "project-next"));
+  }
+  // Status at a glance: header badge and task counts come before the goal detail.
+  overview.replaceChildren(header);
+  if (pool.length) {
+    const stats = element("dl", null, "project-stats");
+    for (const [group, label] of [["needs", "Needs input"], ["running", "Running"], ["planned", "Planned"],
+      ["waiting", "Waiting"], ["paused", "Paused"], ["done", "Done"]]) {
+      const cell = element("div", null, `project-stat${counts[group] && group === "needs" ? " project-stat-alert" : ""}`);
+      cell.append(element("dt", label), element("dd", String(counts[group])));
+      cell.title = {waiting: "Waiting on other tasks to finish first", planned: "Ready to start",
+        needs: "Needs a decision or answer from you"}[group] || label;
+      stats.append(cell);
+    }
+    overview.append(stats);
+  }
+  overview.append(goal);
+  if (queueView) {
+    const queue = element("div", null, "project-queue");
+    queue.setAttribute("aria-label", "Worker queue");
+    queue.append(element("p", queueView.text, "subtle"));
+    for (const worker of queueView.workers) {
+      queue.append(pageLink(`${worker.task} · ${worker.session}`, `#sessions/${encodeURIComponent(worker.session)}`, "secondary-link"));
+    }
+    overview.append(queue);
+  }
+
+  const outcome = element("div", null, "project-outcome");
+  if (active) {
+    outcome.append(pageLink("New workflow", "#orchestrator/new", "secondary-link"));
+  } else {
+    outcome.append(workspaceStarter(workspaceAutoPrompt, "Describe an outcome in chat", "Copy prompt for your agent", true),
+      pageLink("Or open New workflow", "#orchestrator/new", "secondary-link"));
+  }
+  overview.append(outcome);
+
+  const links = element("div", null, "workspace-actions project-links");
+  links.append(pageLink("Tasks · " + tasks.length, "#tasks", "secondary-link"),
+    pageLink(sessions?.available === false || !sessions ? "Sessions" : "Sessions · " + sessionRows.length, "#sessions", "secondary-link"),
+    pageLink("Projects · " + (1 + projectDirectory.filter((p) => p.id !== hostProject).length), "#projects", "secondary-link"));
+  overview.append(links);
+  const open = tasks.filter((t) => t.status !== "completed");
+  for (const task of open.slice(0, 3)) {
+    const row = element("div", null, "project-task");
+    row.append(taskButton(task));
+    if (task.agent) row.append(element("span", task.agent, "subtle"));
+    row.append(badge(taskStatus(task)));
+    overview.append(row);
+  }
+  if (open.length > 3) overview.append(element("p", `Showing 3 of ${open.length} open tasks. Use Tasks above for the full list.`, "subtle"));
 }
 
 function renderWorkspaceAttention(state, mount, rows) {

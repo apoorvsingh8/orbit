@@ -46,6 +46,14 @@ def arguments(commands):
     group.add_argument("--approve", metavar="DIGEST", help="Authorize the exact preview supplied on stdin")
     group.add_argument("--watch", nargs="+", metavar="SESSION", help="Monitor selected sessions to settlement")
     group.add_argument("--initialize", action="store_true", help="Opt a new workspace into approved subscription turns")
+    group.add_argument("--enqueue", action="store_true",
+                       help="Queue the --auto tasks JSON on stdin without running anything here")
+    group.add_argument("--start-now", action="store_true",
+                       help="Queue the --auto tasks JSON on stdin and wake the detached queue consumer")
+    group.add_argument("--steer", metavar="TASK", help='Replace or follow up a queued task; stdin {"brief": "..."}')
+    group.add_argument("--queue-status", action="store_true", help="Show queue metadata without prompt text")
+    group.add_argument("--queue-pause", action="store_true", help="Stop dispatching queued work")
+    group.add_argument("--queue-resume", action="store_true", help="Resume dispatching and wake the consumer")
     parser.add_argument("--claude-credits-off", action="store_true", help="Attest Claude usage credits are disabled")
     parser.add_argument("--follow", action="store_true", help="Monitor automatically after an approved launch")
     parser.add_argument("--results", action="store_true", help="Include verified candidate text when watching")
@@ -261,6 +269,9 @@ def run(args):
         else:
             provider, _, reference = args.track.partition("=")
         return sessions.track_chat(args.root, provider, reference)
+    from . import team_queue
+    if team_queue.handles(args):
+        return team_queue.run(args)
     require(sys.platform == "darwin", "Native team sessions require macOS")
     if args.disable:
         return team_policy.disable(args.root)

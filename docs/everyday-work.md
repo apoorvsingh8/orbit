@@ -38,7 +38,7 @@ If work is currently running, use the scope and lifecycle controls shown for tha
 
 ## Parallel sessions
 
-Ask your coding agent to “split this into independent tasks, run the approved work in parallel and monitor the results.” The installed Codex and Claude Code skills coordinate the work from your current chat. On a Mac, open **Sessions** in the local Orbit dashboard to follow each worker. They run as isolated CLI processes. Your desktop chat sidebar can stay unchanged.
+Ask your coding agent to “split this into independent tasks, run the approved work in parallel and monitor the results.” The installed Codex and Claude Code skills coordinate the work from your current chat. That chat only orchestrates. It takes in changes, queues, starts and steers work, even small changes, and stays free for you. Workers do the implementation, integration and tests. The chat routes, monitors, triages and accepts recorded evidence. On a Mac, open **Sessions** in the local Orbit dashboard to follow each worker. They run as isolated CLI processes. Your desktop chat sidebar can stay unchanged.
 
 Orbit checks pending tasks, completed dependencies, overlapping paths, current assignments and previous worker sessions. It fills available CPU slots with ready, independent tasks within the workspace budget. You can use one approved subscription for multiple workers, or distribute tasks across both. For a mixed batch, sorted task IDs alternate between Claude and Codex. Include only routes you approve. A task assignment on its own never starts a subscription turn.
 
@@ -62,7 +62,25 @@ The agent should use existing task IDs or create scoped tasks with `task add`. F
 
 Review the selected tasks, submitted text, routes and estimates. Within explicit authorization, send the same JSON to `orbit team --approve DIGEST --follow --results`. The launcher registers a separate worker and a single-use grant per task. It reports session IDs and changes on stderr and returns a JSON summary on stdout. Omit `--results` for metadata only. Use the launcher's `link session SESSION_ID` for a specific session.
 
-If interrupted, read `orbit monitor` and reconnect using `orbit team --watch SESSION_ID OTHER_ID --results`. Check any blocked, stale or uncertain turn before attempting recovery. A finished turn can leave its runtime idle. **Result ready** means a candidate is available for review. The coordinating agent still needs to inspect it, apply authorized changes, test and record evidence. Preview the next batch after completing prerequisites. Existing session IDs stay attached to their tasks. Use approved session follow-ups for revisions.
+`orbit team --auto --results` and `orbit team --approve DIGEST --follow --results` remain supported.
+
+To start without blocking the chat, send the same tasks JSON to `orbit team --start-now`. Use `orbit team --enqueue` to queue it, `--queue-status` to inspect, and `--queue-pause` or `--queue-resume` to hold or release the queue. `--enqueue` only stages work: nothing starts, and a staged or paused queue is never auto-started. `--start-now` or `--queue-resume` explicitly starts a consumer that exits after a bounded idle period (10 minutes without progress). Work waiting on dependencies is woken automatically when a prerequisite is finished with `orbit complete` only if it was started that way. Otherwise run `--queue-resume` (or `--start-now`) again. To change queued work, send exactly `{"brief":"replacement text"}` on stdin to `orbit team --steer TASK`. `replaced_queued` means the not-yet-dispatched brief was replaced in place. `followup_queued` means the worker had already been dispatched, so it is unchanged and a new follow-up task was queued. Neither delivers text to a running worker, and if the consumer is idle you must run `--queue-resume` for the follow-up to start. **Queued** means accepted but not started. **Delivered** means the worker received it. Orbit reports only real sessions. A team subscription grant does not authorize the agent harness for real checkout tasks.
+
+If interrupted, read `orbit monitor` and reconnect in the background using `orbit team --watch SESSION_ID OTHER_ID --results`. Check any blocked, stale or uncertain turn before attempting recovery. A finished turn can leave its runtime idle. **Result ready** means a candidate is available for review. Workers integrate authorized changes, test and record evidence. The coordinating agent triages the return and accepts that evidence. Preview the next batch after completing prerequisites. Existing session IDs stay attached to their tasks. Use approved session follow-ups for revisions.
+
+## Goals from chat
+
+Tell your agent the outcome you want, for example “add input validation to the signup form and prove it with tests.” The agent reads status, tracks the chat and records scope and approvals, and routes all work, including configuration, to workers. It asks you only for what it cannot infer. That is usually the outcome, the file scope, exact models and limits, and your approvals.
+
+1. **Scope.** The agent drafts a goal with files, acceptance check and quality profile, plus an optional short, non-sensitive title. It shows the draft under **Goals**.
+2. **Plan.** It splits the goal into **Tasks** with dependencies and sends independent work to specialist **Sessions**.
+3. **Approve.** You approve the exact digest, scope, routes and expiry (24 hours at most). Release review is a separate approval.
+4. **Continue.** After you approve and ask for automatic continuation, the agent runs `orbit --root WORKSPACE goal-wake start --background --confirm-user-enabled`. A wake only advances approved, unexpired goals that are ready. It never approves, releases or renews. Check `goal-wake status`.
+5. **Pause or stop.** Ask the agent to `goal-wake pause`, `resume` or `stop`, or to pause or cancel one goal.
+6. **Failures.** Held, uncertain or expired work lands in **Inbox**. The agent checks events, verifies what happened, then proposes a repair or a new plan. Renewal needs your new approval.
+7. **Finish.** Workers run the checks and record evidence. The agent accepts it and shows it under **Results**. It stops the wake when the goals complete.
+
+Team tasks from `team --auto`, `--start-now` and `--enqueue` and approved goal runs are separate. Team workers return candidates only and cannot write to your checkout. A goal run touches only its approved files. Neither lets an agent write arbitrary files or approves itself.
 
 ## Keep work visible in Sessions
 

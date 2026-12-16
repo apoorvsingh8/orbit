@@ -670,6 +670,26 @@ button[aria-disabled="true"] { opacity: .7; cursor: wait; }
 .workspace-control, .project-task { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
 .project-summary { display:grid; gap:12px; padding:20px; border:1px solid var(--line); border-radius:16px; background:var(--surface); overflow-wrap:anywhere; }
 .project-summary h2 { margin:0; font-size:20px; }
-.project-task { border-top:1px solid var(--line); padding-top:12px; }
+.project-task { border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
 .project-task button { margin-right:auto; text-align:left; overflow-wrap:anywhere; }
 .project-control, .project-task button { min-width:0; max-width:100%; }
+.project-summary { gap:10px; padding:16px; }
+.project-summary .project-goal { display:grid; gap:6px; }
+.project-summary .project-kicker { margin:0; font-size:12px; font-weight:650; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
+.project-summary .project-goal-title { margin:0; font-size:18px; line-height:1.3; }
+.project-summary .project-next { margin:0; color:var(--muted); max-width:68ch; }
+.project-summary .project-stats { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; margin:0; }
+.project-summary .project-stat { padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--surface-hover); min-width:0; }
+.project-summary .project-stat dt { font-size:12px; color:var(--muted); }
+.project-summary .project-stat dd { margin:0; font-size:18px; font-weight:650; font-variant-numeric:tabular-nums; }
+.project-summary .project-stat-alert { border-color:currentColor; }
+.project-summary .project-outcome { display:grid; gap:8px; padding:10px; border:1px solid var(--line); border-radius:10px; }
+.project-summary .workspace-starter { padding:0; border:0; background:none; box-shadow:none; gap:8px; }
+.project-summary .workspace-starter h3 { margin:0; font-size:14px; }
+.project-summary .workspace-starter-text { margin:0; font-size:13px; color:var(--muted); overflow-wrap:anywhere; }
+.project-summary .project-wake { margin:0; max-width:68ch; font-size:13px; color:inherit; overflow-wrap:anywhere; }
+.project-summary .project-wake-subtle { color:var(--muted); }
+.project-summary .project-links { padding-top:2px; }
+@media (min-width: 700px) {
+  .project-summary .project-stats { grid-template-columns:repeat(6, minmax(0, 1fr)); }
+}

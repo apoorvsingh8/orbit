@@ -1,10 +1,10 @@
 "use strict";
 
 const pages = {
-  workspace: ["Agent workspace"],
+  workspace: ["Project"],
   onboarding: ["Guided setup"],
-  overview: ["Home"],
-  orchestrator: ["Orchestrator", "Plan, approve, and follow a workflow."],
+  overview: ["Home: detailed metrics"],
+  orchestrator: ["Goals", "State a goal, review the plan, and pause or resume it any time."],
   portfolio: ["Portfolio", "Progress across enrolled workspaces."],
   sessions: ["Sessions"],
   marketplace: ["Marketplace", "Review integration access before use."],
@@ -14,7 +14,7 @@ const pages = {
   capabilities: ["Capabilities"],
   knowledge: ["Knowledge", "Search records and their sources."],
   inbox: ["Inbox"],
-  deliverables: ["Deliverables"],
+  deliverables: ["Results"],
   settings: ["Settings"],
   missions: ["Missions"],
   tasks: ["Tasks"],
