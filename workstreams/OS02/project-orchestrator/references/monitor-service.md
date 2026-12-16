@@ -1,12 +1,12 @@
-# Run the Project OS monitor on macOS
+# Run the Orbit monitor on macOS
 
-Use an initialized Project OS v0.2 workspace and a trusted local `project-os` executable. Start a background monitor only when the owner authorizes activation for that workspace. Run the manager as the logged-in user from their macOS GUI session. It uses that user's launchd domain and needs no sudo.
+Use an initialized workspace and a trusted local `orbit` executable. Existing definitions may continue to use the compatible `project-os` launcher. Start a background monitor only when the owner authorizes activation for that workspace. Run the manager as the logged-in user from their macOS GUI session. It uses that user's launchd domain and needs no sudo.
 
 Set the workspace, executable, and manager paths for this installation.
 
 ```sh
 workspace="/absolute/path/to/workspace"
-binary="/absolute/path/to/project-os"
+binary="/absolute/path/to/orbit"
 manager="$HOME/.agents/skills/project-orchestrator/monitor_service.py"
 account="$(id -un)"
 python3 -B "$manager" --root "$workspace" --user "$account" status
@@ -21,7 +21,7 @@ The installed service runs the same command as this foreground monitor. Use one 
 
 The manager derives a stable label from the canonical workspace path. It installs a private plist under the selected user's `~/Library/LaunchAgents/`. The plist uses the absolute executable and argument vector, a workspace working directory, and a minimal PATH based on the Python 3.10+ interpreter available at install time. Repeating install with the same configuration reuses the loaded job. launchd supervises the process in the logged-in session.
 
-Check both the launchd registration and the Project OS status. A loaded job may still be starting or restarting. Only the persisted Project OS status shows whether a monitor tick is current.
+Check both the launchd registration and the Orbit status. A loaded job may still be starting or restarting. Only the persisted Orbit status shows whether a monitor tick is current.
 
 ```sh
 python3 -B "$manager" --root "$workspace" --user "$account" status
@@ -39,7 +39,7 @@ Uninstall removes the manager's definition. Project events and service runtime r
 
 ## Multiple projects
 
-Keep the live Project OS monitor as one LaunchAgent. Use the v0.3 registry for additional initialized, user-owned workspaces. Register each explicit project root, then use a one-shot monitor tick on a selected entry.
+Keep the live Orbit monitor as one LaunchAgent. Use the v0.3 registry for additional initialized, user-owned workspaces. Register each explicit project root, then use a one-shot monitor tick on a selected entry.
 
 ```sh
 "$binary" --root "$workspace" projects add PROJECT_ID /absolute/path/to/registered-project
@@ -54,7 +54,7 @@ Each tick owns only the registered project's state. Skip a target already served
 Retain the earlier executable and its checkout until acceptance. Point the manager at a distinct, trusted candidate executable from another versioned checkout or installation. An in-place binary replacement through a mutable path gives the manager no prior version to restore. Run the following from the same account, using any existing `--agents-dir` value before the subcommand.
 
 ```sh
-python3 -B "$manager" --root "$workspace" --user "$account" upgrade --binary /absolute/path/to/candidate/project-os
+python3 -B "$manager" --root "$workspace" --user "$account" upgrade --binary /absolute/path/to/candidate/orbit
 python3 -B "$manager" --root "$workspace" --user "$account" status
 ```
 

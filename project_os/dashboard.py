@@ -1,4 +1,4 @@
-"""Serve Project OS state and opt-in workspace preferences on loopback."""
+"""Serve Orbit state and opt-in workspace preferences on loopback."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from hmac import compare_digest
@@ -100,7 +100,7 @@ def create_server(root, port, *, settings_writes=False):
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy",
-                             "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; "
+                             "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; "
                              "frame-ancestors 'none'; base-uri 'none'")
             self.end_headers()
             self.wfile.write(payload)
@@ -279,7 +279,8 @@ def create_server(root, port, *, settings_writes=False):
             if not resource.is_relative_to(assets) or not resource.is_file():
                 self.send_error(404)
                 return
-            mime = mimetypes.guess_type(resource.name)[0] or "application/octet-stream"
+            mime = {".svg": "image/svg+xml", ".woff2": "font/woff2"}.get(resource.suffix)
+            mime = mime or mimetypes.guess_type(resource.name)[0] or "application/octet-stream"
             self.send(200, resource.read_bytes(), mime)
 
     return LoopbackHTTPServer(("127.0.0.1", port), Handler)

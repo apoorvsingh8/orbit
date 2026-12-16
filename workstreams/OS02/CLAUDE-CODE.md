@@ -9,7 +9,7 @@ python3 -B workstreams/OS02/install_skill.py --claude-project "$workspace" --dry
 python3 -B workstreams/OS02/install_skill.py --claude-project "$workspace"
 ```
 
-Initialize or adopt the Project OS ledger separately using the core CLI. The skill install creates missing instruction and skill files, reports identical files, and preserves existing differing files. A different skill at the same directory name holds installation for that skill. Case-colliding or symlinked managed paths block preflight. If a workspace already has a customized `CLAUDE.md` or a different skill, review the bundled instructions and merge the relevant guidance into the project's own files. Repeat the install to add missing files after an interrupted run.
+Initialize or adopt the Orbit ledger separately using the core CLI. The skill install creates missing instruction and skill files, reports identical files, and preserves existing differing files. A different skill at the same directory name holds installation for that skill. Case-colliding or symlinked managed paths block preflight. If a workspace already has a customized `CLAUDE.md` or a different skill, review the bundled instructions and merge the relevant guidance into the project's own files. Repeat the install to add missing files after an interrupted run.
 
 The target contains Markdown only. The installer rejects the home directory and user-wide settings directories as project roots. It uses no global Claude installation and leaves existing hooks and settings under operator control. Hooks remain a distinct opt-in interface. This installer does not read or edit `.claude/settings.json`, `.claude/settings.local.json`, or hook files. Codex skill installation continues to use the existing installer mode.
 

@@ -633,7 +633,7 @@ function render() {
   const starter = page === "overview" && emptyProject;
   const simple = page === "workspace" || page === "settings" || (page === "overview" && (!snapshot || starter));
   const [title, description] = starter
-    ? ["Your workspace is ready", "Start with a task or review your coding plans."]
+    ? ["Welcome to Orbit", "Start with a task or review your coding plans."]
     : pages[page];
   const tools = byId("tools-toggle");
   tools.hidden = false;

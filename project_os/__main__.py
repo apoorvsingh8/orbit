@@ -1,4 +1,4 @@
-"""Command line interface for Project OS."""
+"""Command line interface for Orbit by Keel Labs."""
 
 import argparse
 import hashlib
@@ -26,7 +26,7 @@ def git(root, *args):
 
 
 def parser():
-    root = argparse.ArgumentParser(prog="project-os")
+    root = argparse.ArgumentParser(prog="orbit", description="Orbit by Keel Labs")
     root.add_argument("--version", action="version", version=__version__)
     root.add_argument("--root", default=".")
     command = root.add_subparsers(dest="command", required=True)
@@ -307,7 +307,7 @@ def main():
     arguments = parser()
     args, tail = arguments.parse_known_args()
     if args.command == "remote-monitor":
-        arguments.error("Use project-os remote-monitor serve --root WORKSPACE ...")
+        arguments.error("Use orbit remote-monitor serve --root WORKSPACE ...")
     if tail:
         if args.command == "mission" and args.action == "start" and args.instruction is None and len(tail) == 1:
             args.instruction = tail[0]
@@ -328,7 +328,7 @@ def main():
             return 0
         print(encode(run(args)), end="")
     except (ValueError, OSError, sqlite3.Error, KeyError, TypeError) as exc:
-        print(f"project-os: {exc}", file=sys.stderr)
+        print(f"orbit: {exc}", file=sys.stderr)
         return 1
     return 0
 

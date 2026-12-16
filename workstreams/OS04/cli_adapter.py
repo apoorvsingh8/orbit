@@ -157,7 +157,7 @@ def _command(executable, provider, model, workspace, scratch, *, isolate_workspa
         prefix = "model_providers.project_os_local."
         argv += [
             "-c", 'model_provider="project_os_local"',
-            "-c", prefix + 'name="Project OS Local"',
+            "-c", prefix + 'name="Orbit Local"',
             "-c", prefix + f'base_url="http://127.0.0.1:{_LOCAL_PORTS[provider]}/v1"',
             "-c", prefix + 'wire_api="responses"',
             "-c", prefix + "requires_openai_auth=false",

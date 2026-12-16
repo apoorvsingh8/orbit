@@ -95,7 +95,7 @@ class OnboardingTests(unittest.TestCase):
         unrelated.write_text("existing file\n", encoding="utf-8")
         failure = self.run_cli(self.extraction / "setup.py", "--workspace", self.workspace,
                                "--install-dir", unowned, "--no-launch", fail=True)
-        self.assertIn("empty or existing Project OS", failure)
+        self.assertIn("empty or existing Orbit installation directory", failure)
         self.assertEqual(unrelated.read_text(encoding="utf-8"), "existing file\n")
         self.assertFalse(self.workspace.exists())
         fresh = self.setup_project("--plans", "none", "--no-launch")

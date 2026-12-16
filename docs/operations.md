@@ -1,6 +1,6 @@
-# Operating Project OS
+# Operating Orbit
 
-Project OS runs from a checkout with Python 3.10 or newer. The core uses the Python standard library, including SQLite. Git is required when recording a release against a commit. The installed Codex CLI is required for the supported Codex execution and telemetry routes. The Claude Code route requires its own installed CLI and an existing first-party Claude Pro or Max login. Local model routes need a compatible model server and the exact selected model. The foreground service targets Unix-style process supervision and filesystem permissions. The bundled per-user LaunchAgent manager requires macOS and a logged-in GUI session.
+Orbit runs from a checkout with Python 3.10 or newer. The core uses the Python standard library, including SQLite. Git is required when recording a release against a commit. The installed Codex CLI is required for the supported Codex execution and telemetry routes. The Claude Code route requires its own installed CLI and an existing first-party Claude Pro or Max login. Local model routes need a compatible model server and the exact selected model. The foreground service targets Unix-style process supervision and filesystem permissions. The bundled per-user LaunchAgent manager requires macOS and a logged-in GUI session.
 
 ## Initialize a workspace
 
@@ -9,16 +9,16 @@ Run the examples from the toolkit checkout. Use a distinct workspace for each pr
 ```sh
 toolkit="$PWD"
 workspace="$(mktemp -d)"
-"$toolkit/project-os" --version
-"$toolkit/project-os" --root "$workspace" init demo-project --scaffold
-"$toolkit/project-os" --root "$workspace" resume
-"$toolkit/project-os" --root "$workspace" service tick --mode monitor
-"$toolkit/project-os" --root "$workspace" service status
+"$toolkit/orbit" --version
+"$toolkit/orbit" --root "$workspace" init demo-project --scaffold
+"$toolkit/orbit" --root "$workspace" resume
+"$toolkit/orbit" --root "$workspace" service tick --mode monitor
+"$toolkit/orbit" --root "$workspace" service status
 ```
 
 For an existing workspace, use `adopt PROJECT_ID --scaffold` in place of `init`. Adoption adds missing scaffold files and reports collisions with existing files. Omit `--scaffold` when the project needs only the ledger. Each core command accepts `--root` before the command and otherwise uses the working directory. For a complete task and evidence example, follow the [Quickstart](quickstart.md). The same toolkit checkout can serve multiple workspace roots. Project IDs, tasks, claims, and budgets belong to their own workspace.
 
-For local inspection, run `project-os --root WORKSPACE dashboard` and open the localhost URL it prints. The default port is 8765. Add `--json` for a one-shot projection. For multiple projects, `projects add PROJECT_ID PATH` enrolls an initialized workspace under the current root's registry. `projects list` shows the registry, `projects tick PROJECT_ID` refreshes a selected entry, and `service run --mode monitor --fleet` supervises enrolled entries. A separately supervised workspace can report busy to the fleet monitor.
+For local inspection, run `./orbit --root WORKSPACE dashboard` and open the localhost URL it prints. The default port is 8765. Add `--json` for a one-shot projection. For multiple projects, `projects add PROJECT_ID PATH` enrolls an initialized workspace under the current root's registry. `projects list` shows the registry, `projects tick PROJECT_ID` refreshes a selected entry, and `service run --mode monitor --fleet` supervises enrolled entries. A separately supervised workspace can report busy to the fleet monitor.
 
 ## Configure monitoring and execution
 
@@ -71,7 +71,7 @@ The monitor reads metadata only for registered Codex thread IDs. Review them wit
 A foreground monitor runs until Ctrl-C or SIGTERM. One service runner owns a workspace at a time. The service `--interval` accepts 1–300 seconds and defaults to 15 seconds. Host polling also follows its separate configured cadence.
 
 ```sh
-"$toolkit/project-os" --root "$workspace" service run --mode monitor --interval 15
+"$toolkit/orbit" --root "$workspace" service run --mode monitor --interval 15
 ```
 
 The macOS user agent starts the same monitor on a 15-second cadence. Run the following from the logged-in user session. The manager derives one stable label from the canonical workspace path and stores its private definition in the user's `Library/LaunchAgents` directory.
@@ -79,9 +79,9 @@ The macOS user agent starts the same monitor on a 15-second cadence. Run the fol
 ```sh
 manager="$toolkit/workstreams/OS02/project-orchestrator/monitor_service.py"
 python3 -B "$manager" --root "$workspace" status
-python3 -B "$manager" --root "$workspace" install --binary "$toolkit/project-os"
-"$toolkit/project-os" --root "$workspace" service status
-"$toolkit/project-os" --root "$workspace" host-sync status
+python3 -B "$manager" --root "$workspace" install --binary "$toolkit/orbit"
+"$toolkit/orbit" --root "$workspace" service status
+"$toolkit/orbit" --root "$workspace" host-sync status
 ```
 
 Use `install --fleet` to supervise enrolled projects as well. Use the same `--agents-dir PATH` before every subcommand if you chose a separate definition directory. An alternate directory requires explicit bootstrap after the login domain restarts. LaunchAgent persistence covers the monitor while the user session is available. The selected telemetry endpoint has its own availability and identity.
@@ -98,14 +98,14 @@ python3 -B "$manager" --root "$workspace" verify-host \
 
 ```sh
 python3 -B "$manager" --root "$workspace" stop
-python3 -B "$manager" --root "$workspace" install --binary "$toolkit/project-os"
+python3 -B "$manager" --root "$workspace" install --binary "$toolkit/orbit"
 python3 -B "$manager" --root "$workspace" restart
 ```
 
 `stop` unloads the service and parks its definition so it stays stopped at the next login. Reinstalling the same definition resumes it. `upgrade --binary CANDIDATE` retains the label and saves the previous definition. Keep the preceding executable and its checkout intact. Upgrade from a separate candidate executable when replacing code. Editing the old checkout in place leaves rollback with the edited code. A failed guarded upgrade restores the preceding definition.
 
 ```sh
-python3 -B "$manager" --root "$workspace" upgrade --binary /absolute/path/to/candidate/project-os
+python3 -B "$manager" --root "$workspace" upgrade --binary /absolute/path/to/candidate/orbit
 python3 -B "$manager" --root "$workspace" rollback
 python3 -B "$manager" --root "$workspace" status
 ```
@@ -125,15 +125,15 @@ Claude Code hook observations appear in their own provider view. Set up only wor
 | Claude Code hook observations | Read the event and receipt age for the registered session. A fresh event records a hook delivery. It does not establish Desktop runtime state, permission state beyond that event, or job completion. |
 | Source availability | A failed poll can leave the last sample intact. Freshness ages independently. A manual `host-sync activity` diagnostic does not establish unattended continuity. |
 
-Project OS 0.5 includes a persisted-activity preview. Treat native unattended Desktop sync as unverified unless you have independently established the endpoint identity and observed real unattended Desktop status and attention evidence. The manager supports `verify-host --expect-host-source codex_desktop --require-host-continuity` for a qualified source. The persisted-activity guard cannot satisfy that check.
+Orbit includes a persisted-activity preview. Treat native unattended Desktop sync as unverified unless you have independently established the endpoint identity and observed real unattended Desktop status and attention evidence. The manager supports `verify-host --expect-host-source codex_desktop --require-host-continuity` for a qualified source. The persisted-activity guard cannot satisfy that check.
 
 ## Approve work and recover safely
 
 For a bounded read-only review, create a task with no write scopes, assign an eligible agent, and copy its claim from `assign TASK AGENT`. A queue specification binds the project task and active claim to an exact instruction, provider, model, timeout, and estimate. Eligible providers include `ollama`, `lmstudio`, `codex-subscription`, and `claude-subscription` when the selected adapter verifies the route. Estimates use the four resource fields above. A queue estimate has zero monetary cost, one slot, positive tokens, and enough wall seconds for the timeout. Configure sufficient resource limits in the workspace before dispatch.
 
 ```sh
-"$toolkit/project-os" --root "$workspace" queue add /absolute/path/to/review-spec.json
-"$toolkit/project-os" --root "$workspace" queue list
+"$toolkit/orbit" --root "$workspace" queue add /absolute/path/to/review-spec.json
+"$toolkit/orbit" --root "$workspace" queue list
 ```
 
 Use the displayed digest with `queue approve ID --digest SHA256 --expires UTC_TIMESTAMP` to approve the exact request. Supply an actual future UTC timestamp and check the approved scope before enabling execution. Stop any monitor holding that workspace before `service tick --mode execute` or a supervised `service run --mode execute`. Subscription quota is provider-managed. Zero monetary admission does not imply unlimited subscription usage. Use `queue result ID` for the local private result. Capture verified artifacts with `evidence TASK PATH --claim CLAIM` before `complete TASK --claim CLAIM`.

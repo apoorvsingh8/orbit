@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install Project OS or manage its local dashboard."""
+"""Install Orbit by Keel Labs or manage its local dashboard."""
 
 import re
 import sys
@@ -8,10 +8,10 @@ from pathlib import Path
 
 def main():
     if sys.version_info < (3, 10):
-        print("Project OS setup requires Python 3.10 or later.", file=sys.stderr)
+        print("Orbit setup requires Python 3.10 or later.", file=sys.stderr)
         return 2
     if not sys.platform.startswith(("darwin", "linux", "win32")):
-        print("Project OS setup supports macOS, Linux, and Windows foreground operation.", file=sys.stderr)
+        print("Orbit setup supports macOS, Linux, and Windows foreground operation.", file=sys.stderr)
         return 2
 
     folder = Path(__file__).resolve().parent
@@ -25,7 +25,7 @@ def main():
             if payload != folder / "releases" / current:
                 raise ValueError("Invalid installation path")
         except (OSError, ValueError):
-            print("Project OS installation is unavailable. Rerun setup from the ZIP.", file=sys.stderr)
+            print("Orbit installation is unavailable. Rerun setup from the ZIP.", file=sys.stderr)
             return 2
     else:
         payload = folder

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the real mission CLI with a scripted, offline provider."""
+"""Exercise the Orbit mission CLI with a scripted, offline provider."""
 
 import argparse
 import csv
@@ -102,7 +102,7 @@ def demo(directory, backend):
 
     # Only the scripted executable is available to the parent's adapter lookup.
     environment = {"HOME": str(home), "PATH": str(binary_dir), "LANG": "en_US.UTF-8"}
-    base = [sys.executable, "-B", "-m", "project_os", "--root", str(root)]
+    base = [sys.executable, "-B", str(REPOSITORY / "orbit"), "--root", str(root)]
     if backend == "claude":
         base = [sys.executable, "-B", str(Path(__file__).resolve()), "--claude-fixture-cli",
                 str(launcher), "--root", str(root)]
@@ -114,7 +114,7 @@ def demo(directory, backend):
         if reject:
             require(result.returncode != 0, "Expected the CLI to reject the request")
             return result.stderr
-        require(result.returncode == 0, result.stderr.strip() or "Project OS command failed")
+        require(result.returncode == 0, result.stderr.strip() or "Orbit command failed")
         return json.loads(result.stdout)
 
     def mission():

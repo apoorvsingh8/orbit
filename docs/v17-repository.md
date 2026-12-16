@@ -1,6 +1,6 @@
 # Review and deliver a repository change
 
-Use a POSIX workspace initialized with Project OS and Git. It must have an ordinary local .git directory, a checked-out branch with at least one commit, trusted Git configuration and a clean tracked index and working tree. Ignore .project-os/ and keep it untracked. The only repository ID is `root`, resolved inside the selected project. Keep the workspace exclusive while integrating. The writer lock serializes this module's commands. It cannot stop external editors or unrelated Git clients.
+Use a POSIX workspace initialized with Orbit and Git. It must have an ordinary local .git directory, a checked-out branch with at least one commit, trusted Git configuration and a clean tracked index and working tree. Ignore .project-os/ and keep it untracked. The only repository ID is `root`, resolved inside the selected project. Keep the workspace exclusive while integrating. The writer lock serializes this module's commands. It cannot stop external editors or unrelated Git clients.
 
 Use the [commands/v1 envelope](commands-v1.md). Both the CLI and the loopback console invoke `project_os.repository.handle`. Reuse a request ID to recover the original mutation receipt. Use a new request ID for a new operation.
 

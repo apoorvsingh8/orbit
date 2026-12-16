@@ -294,7 +294,7 @@ function renderV17Conversation(state, page) {
       if (bubble) parts.push(bubble);
     }
     if (!parts.length) {
-      const line = active ? "Saved conversation messages appear here." : "Tell Project OS what you want to accomplish. It will draft a workflow for you to review.";
+      const line = active ? "Saved conversation messages appear here." : "Tell Orbit what you want to accomplish. It will draft a workflow for you to review.";
       parts.push(element("p", line, "v17-empty-message subtle"));
     }
     log.replaceChildren(...parts);
@@ -332,7 +332,7 @@ function selectV17Conversation(state, id, focusComposer = false) {
 function renderV17Message(row) {
   const message = typeof row?.text === "string" ? row.text : typeof row?.content === "string" ? row.content : null;
   if (!message) return null;
-  const roles = {user: "You", assistant: "Orchestrator", controller: "Orchestrator", system: "Project OS", worker: "Worker", operator: "You"};
+  const roles = {user: "You", assistant: "Orchestrator", controller: "Orchestrator", system: "Orbit", worker: "Worker", operator: "You"};
   const author = row.author || row.role;
   const role = Object.hasOwn(roles, author) ? author : "system";
   const bubble = element("article", null, `v17-message v17-message-${role}`);

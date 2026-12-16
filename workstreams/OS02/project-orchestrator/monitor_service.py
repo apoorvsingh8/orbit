@@ -1,4 +1,4 @@
-"""Manage this user's Project OS monitor LaunchAgent on macOS."""
+"""Manage this user's Orbit monitor LaunchAgent on macOS."""
 
 from __future__ import annotations
 
@@ -520,7 +520,7 @@ def main() -> int:
     parser.add_argument("--agents-dir", type=Path, help="alternate definition directory for isolated tests")
     subcommands = parser.add_subparsers(dest="action", required=True)
     install = subcommands.add_parser("install")
-    install.add_argument("--binary", type=Path, required=True, help="trusted Project OS executable")
+    install.add_argument("--binary", type=Path, required=True, help="trusted Orbit executable")
     upgrade = subcommands.add_parser("upgrade")
     upgrade.add_argument("--binary", type=Path, required=True, help="trusted candidate executable at a distinct path")
     install.add_argument("--fleet", action="store_true")

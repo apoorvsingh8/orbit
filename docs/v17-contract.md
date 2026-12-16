@@ -1,6 +1,6 @@
-# Project OS 1.7 command integration
+# Version 1.7 command integration
 
-Use the existing commands/v1 envelope through `project-os --root WORKSPACE command` or the loopback `POST /api/commands`. Browser reads use `GET /api/console`. The router resolves the enrolled `payload._project` before stripping that field. Every action uses the resolved project root and returns a JSON object. Resource identifiers are workspace-local. Reuse an identical request ID to replay a mutation. New effects default to unavailable until the module has registered an explicit workflow and its enforcement has been tested.
+Use the existing commands/v1 envelope through `./orbit --root WORKSPACE command` or the loopback `POST /api/commands`. Browser reads use `GET /api/console`. The router resolves the enrolled `payload._project` before stripping that field. Every action uses the resolved project root and returns a JSON object. Resource identifiers are workspace-local. Reuse an identical request ID to replay a mutation. New effects default to unavailable until the module has registered an explicit workflow and its enforcement has been tested.
 
 ## Initial vertical slice
 
@@ -41,7 +41,7 @@ OS02 owns the lifecycle onboarding report and reusable templates. OS03 owns inte
 ## Run an approved repository workflow
 
 1. Open Orchestrator and send a goal, or use `orchestrator.plan {goal,repository_id:"root"}`. Supply the reviewed policy through the open clarification. Use `orchestrator.suggest {id}` for editable repository and worker recommendations. The policy must identify a clean Git baseline, permitted files, exact registered provider routes, checks, and a repair limit.
-2. Authorize the reviewed digest with `orchestrator.start {id,digest,expires}`. Advance it explicitly with `orchestrator.tick {id,steps}`, or run the existing POSIX service with `project-os --root WORKSPACE service run --mode execute` to advance approved workflows automatically. The default monitor mode leaves workflow effects idle. Use `orchestrator.show {id,conversation:true}` for the conversation and current receipts.
+2. Authorize the reviewed digest with `orchestrator.start {id,digest,expires}`. Advance it explicitly with `orchestrator.tick {id,steps}`, or run the existing POSIX service with `./orbit --root WORKSPACE service run --mode execute` to advance approved workflows automatically. The default monitor mode leaves workflow effects idle. Use `orchestrator.show {id,conversation:true}` for the conversation and current receipts.
 3. Worker results become a private proposal. The verifier checks that exact proposal before release. A failed, verified check can trigger a different candidate and fresh check within the approved repair allowance. Use `orchestrator.release {id,digest,reviewer,expires}` to authorize the exact passing candidate when no release reviewer was included in the previously approved policy.
 4. The controller applies the verified proposal locally. A private bare Git mirror and hosted GitHub publication are separate operator effects. Local delivery uses `repository.push` with the exact reviewed id and digest and confirmation `push`.
 

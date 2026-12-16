@@ -4,7 +4,7 @@ Intelligence searches an initialized workspace’s explicitly indexed text files
 
 ## Index and retrieve
 
-Pass one JSON command envelope at a time to `project-os --root WORKSPACE command`. The dashboard’s command endpoint accepts the same envelope. For example, pin an existing file and search it with these two separate requests.
+Pass one JSON command envelope at a time to `orbit --root WORKSPACE command`. The dashboard’s command endpoint accepts the same envelope. For example, pin an existing file and search it with these two separate requests.
 
 ```json
 {"request_id":"index-access-design","action":"intelligence.index","payload":{"sources":[{"id":"access-design","path":"docs/access.md"}]}}

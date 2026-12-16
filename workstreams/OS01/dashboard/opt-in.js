@@ -145,7 +145,7 @@ function renderRemoteMonitor(state) {
 function monitorInstructions() {
   const explanation = element("div", null, "console-rows");
   explanation.append(element("p", "Ask your local operator to start the dedicated TLS monitor for this workspace. Use a trusted certificate and approve each client IP. Open the resulting HTTPS address on an approved device and enter the credential there.", "subtle"));
-  const command = element("pre", "project-os remote-monitor serve --root WORKSPACE --bind PRIVATE_IP --peer CLIENT_IP --host CERTIFICATE_HOST --cert CERT_PEM --key PRIVATE_KEY_PEM", "artifact-preview");
+  const command = element("pre", "orbit remote-monitor serve --root WORKSPACE --bind PRIVATE_IP --peer CLIENT_IP --host CERTIFICATE_HOST --cert CERT_PEM --key PRIVATE_KEY_PEM", "artifact-preview");
   explanation.append(command);
   return explanation;
 }
@@ -397,7 +397,7 @@ function memoryPreviewAction(state, label = "Preview worker checkpoint") {
 }
 
 function memoryPreviewRequest(payload) {
-  return "Use this workspace’s installed Project OS. Run its documented worker_context workflow-preview command with the JSON below as stdin. "
+  return "Use this workspace’s installed Orbit. Run its documented worker_context workflow-preview command with the JSON below as stdin. "
     + "Return only the checkpoint ID and verified SHA-256 so I can review what to attach. Do not dispatch any work.\n\n"
     + JSON.stringify(payload, null, 2);
 }
@@ -405,7 +405,7 @@ function memoryPreviewRequest(payload) {
 function notificationSetupRequest(configuration) {
   const reviewed = {...configuration};
   delete reviewed.start_at;
-  return "In the active Project OS workspace, update only the notification_delivery key in .project-os/service/config.json "
+  return "In the active Orbit workspace, update only the notification_delivery key in .project-os/service/config.json "
     + "to match the settings below. Preserve all other settings. If creating the service configuration, set schema_version to 1. When enabling, set start_at to the current UTC time. "
     + "Use only the environment variable name shown for authentication. Do not print the credential or send a test message. "
     + "Refresh the dashboard to confirm the new delivery status.\n\n" + JSON.stringify(reviewed, null, 2);

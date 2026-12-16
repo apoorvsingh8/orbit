@@ -1,14 +1,14 @@
-# Set up Project OS from the ZIP
+# Set up Orbit from the ZIP
 
-Give your coding agent the unopened ZIP and paste:
+Give your coding agent the unopened `Orbit-v1.8.zip` and paste:
 
-> Set up Project OS from this ZIP for my project.
+> Set up Orbit from this ZIP for my project.
 
-The agent inspects the archive and extracts it into a fresh folder separate from your project. If your agent cannot access the ZIP, extract it yourself and open the extracted folder in the agent. You can also run the same setup command yourself. Use Python 3.10 or later. Windows uses a local NTFS install and a foreground dashboard. [Windows foreground instructions](../workstreams/OS02/PORTABILITY.md)
+Orbit is short for **Orbit by Keel Labs**. The agent inspects the archive and extracts it into a fresh folder separate from your project. If your agent cannot access the ZIP, extract it yourself and open the extracted folder in the agent. You can also run the same setup command yourself. Use Python 3.10 or later. Windows uses a local NTFS install and a foreground dashboard. [Windows foreground instructions](../workstreams/OS02/PORTABILITY.md)
 
 ## Choose the workspace and coding tools
 
-The extracted toolkit folder contains `START-HERE.md`, `setup.py`, and `project_os/`. Run setup there. The workspace is the project folder where your work, tasks, and evidence belong. It can be an existing source repository, an initialized Project OS workspace, or a new directory. The installer adopts existing work without replacing project files. If the workspace is already initialized, setup keeps its project ID and ledger. An existing worktree or repository should remain at its current path. Setup may add workspace-local agent guidance for selected tools. If existing files prevent that, follow the manual directions in the setup report.
+The extracted toolkit folder contains `START-HERE.md`, `setup.py`, and `project_os/`. Run setup there. The workspace is the project folder where your work, tasks, and evidence belong. It can be an existing source repository, an initialized Orbit workspace, or a new directory. The installer adopts existing work without replacing project files. If the workspace is already initialized, setup keeps its project ID and ledger. An existing worktree or repository should remain at its current path. Setup may add workspace-local agent guidance for selected tools. If existing files prevent that, follow the manual directions in the setup report.
 
 An agent working from another folder should find the extracted toolkit before running commands. It can suggest the current project root if it recognizes one from the user's context or project markers. Ask for the exact path when more than one folder is plausible. Use a separate workspace if the current folder contains the extracted toolkit itself.
 
@@ -38,7 +38,7 @@ Pass `--template general`, `--template software`, `--template research`, or `--t
 
 The default per-user install is `$HOME/.local/share/project-os`. It has its own copy of the toolkit and launcher, so reopening does not depend on the ZIP or its extracted folder. No administrator access is needed. Use `--install-dir` if you intentionally want a separate installation and retain that exact path for reopen commands. Use `--project-id` only when you need to name a new workspace explicitly. An ID that conflicts with an existing workspace is rejected. Project files and runtime data remain under the selected workspace.
 
-Setup prints JSON with `workspace`, `install_dir`, `project.project_id`, and the dashboard result. When the dashboard is running, open `dashboard.url` and confirm the page identifies the correct project. When `dashboard.browser_opened` is true, use the browser tab already opened by setup. If the field is false or omitted, use the reported URL. Use the URL the installer returns for that dashboard session. The installer prefers 8765 by default and can select an available loopback port. In the Web UI, review the plan list and suggested worker in settings. Use **Save** to persist preferences for the current workspace, or **Skip for now** to leave them unchanged. For an enrolled project's settings, open that workspace directly. A dashboard started with the standalone `project-os dashboard` command displays settings read-only.
+Setup prints JSON with `workspace`, `install_dir`, `project.project_id`, and the dashboard result. When the dashboard is running, open `dashboard.url` and confirm the page identifies the correct project. When `dashboard.browser_opened` is true, use the browser tab already opened by setup. If the field is false or omitted, use the reported URL. Use the URL the installer returns for that dashboard session. The installer prefers 8765 by default and can select an available loopback port. In the Web UI, review the plan list and suggested worker in settings. Use **Save** to persist preferences for the current workspace, or **Skip for now** to leave them unchanged. For an enrolled project's settings, open that workspace directly. A dashboard started with the standalone `./orbit dashboard` command displays settings read-only.
 
 The dashboard's workspace settings save preferences only. To execute a queued review or mission, separately configure the provider, worker grant, workspace budgets and exact approved request. Dispatch requires explicit execute mode. Setup does not sign into an account, download models, install a background monitor, or substitute another provider. [Missions](missions.md) · [Operations](operations.md)
 
@@ -76,7 +76,14 @@ Use the [browser testing guide](browser-testing.md) or [iOS Simulator testing gu
 
 ## Repeat setup or update safely
 
-Run setup again with the existing installation and workspace to preserve their identity. Omit `--plans` and `--preferred-worker` to preserve saved preferences. Repeat setup keeps the active toolkit release selected.
+For the first switch from a pre-Orbit installation, verify `Orbit-v1.8.zip` and keep both the archive and its extracted copy. Set the shell variables to the extracted toolkit, existing installation, intact archive, and reviewed SHA-256. Use the **extracted Orbit** setup script for this update. [Upgrade compatibility and path examples](compatibility.md)
+
+```sh
+python3 "$orbit_extract/setup.py" installation update \
+  --install-dir "$existing_install" --archive "$orbit_zip" --sha256 "$reviewed_sha256"
+```
+
+For repeat setup on an existing Orbit release, keep the original installation and workspace paths. Omit `--plans` and `--preferred-worker` to preserve saved preferences. Repeat setup keeps the active toolkit release selected.
 
 For local updates, place a trusted build's ZIP and `release.json` in a chosen folder. Confirm the archive SHA-256 through a trusted channel. Use the installed setup command to opt in and check the source.
 

@@ -1,4 +1,4 @@
-"""Scope-aware knowledge and decision projection for Project OS."""
+"""Scope-aware knowledge and decision projection for Orbit."""
 
 import argparse
 from contextlib import closing

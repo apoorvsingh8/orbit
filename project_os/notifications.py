@@ -1,4 +1,4 @@
-"""Opt-in webhook delivery for Project OS execution and daily metadata."""
+"""Opt-in webhook delivery for Orbit execution and daily metadata."""
 
 from contextlib import closing, contextmanager
 from datetime import date, time, timedelta, timezone

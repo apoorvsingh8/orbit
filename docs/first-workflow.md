@@ -1,6 +1,6 @@
-# Finish your first Project OS task
+# Finish your first Orbit task
 
-Use the launcher in the `install_dir` returned by ZIP setup. Open `PROJECT-OS.md` in the selected workspace for the exact launcher and project paths. If that file already belonged to the user, keep it and use the install and workspace paths from setup. Start with `lifecycle.onboarding.status` if you need to check the workspace ID, saved plans, project-local skills, or supported operations. Local executable detection records presence. Model and account readiness are verified separately.
+Use the `orbit` launcher in the `install_dir` returned by ZIP setup. Open `PROJECT-OS.md` in the selected workspace for the exact launcher and project paths. If that file already belonged to the user, keep it and use the install and workspace paths from setup. Start with `lifecycle.onboarding.status` if you need to check the workspace ID, saved plans, project-local skills, or supported operations. Local executable detection records presence. Model and account readiness are verified separately.
 
 ## Track real work and attach evidence
 

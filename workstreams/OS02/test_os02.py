@@ -19,6 +19,9 @@ SKILL = HERE / "project-orchestrator"
 SPEC = importlib.util.spec_from_file_location("scaffold", SKILL / "scaffold.py")
 scaffold = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(scaffold)
+RUNTIME_SPEC = importlib.util.spec_from_file_location("orbit_skill_runtime", SKILL / "runtime.py")
+runtime = importlib.util.module_from_spec(RUNTIME_SPEC)
+RUNTIME_SPEC.loader.exec_module(runtime)
 
 
 class IsolatedProject(unittest.TestCase):
@@ -155,6 +158,47 @@ class IsolatedProject(unittest.TestCase):
         launched = self.cli(installed / "runtime.py", "--version", env=environment)
         self.assertEqual(launched.returncode, 0, launched.stderr)
         self.assertEqual(launched.stdout.strip(), f"{self.root.resolve()} --version")
+
+    def test_runtime_ignores_unrelated_orbit_on_path_and_honors_explicit_launcher(self):
+        cases = (
+            ({}, {"orbit": "/tools/orbit", "project-os": "/tools/project-os"}, "/tools/project-os"),
+            ({}, {"orbit": "/tools/orbit"}, None),
+            ({"PROJECT_OS_CLI": "/trusted/orbit"},
+             {"orbit": "/tools/orbit", "/trusted/orbit": "/trusted/orbit"}, "/trusted/orbit"),
+        )
+        for environment, tools, expected in cases:
+            with self.subTest(expected=expected), patch.dict(os.environ, environment, clear=True), \
+                    patch.object(sys, "argv", ["runtime.py", "--version"]), patch.object(sys, "platform", "linux"), \
+                    patch.object(shutil, "which", side_effect=tools.get) as lookup, \
+                    patch.object(os, "execv", side_effect=SystemExit(0)) as launch:
+                lookup_name = environment.get("PROJECT_OS_CLI", "project-os")
+                if expected is None:
+                    with patch.object(sys, "stderr"):
+                        self.assertEqual(runtime.main(), 1)
+                    launch.assert_not_called()
+                else:
+                    with self.assertRaises(SystemExit):
+                        runtime.main()
+                    launch.assert_called_once_with(expected, [expected, "--version"])
+                lookup.assert_called_once_with(lookup_name)
+
+    def test_runtime_uses_the_windows_python_launcher_beside_packaged_alias(self):
+        self.root.mkdir()
+        legacy = self.root / "project-os"
+        primary = self.root / "orbit"
+        for launcher in (legacy, primary):
+            launcher.write_bytes(b"Fixture launcher\n")
+        for explicit, resolved, launcher in ((None, legacy.with_suffix(".cmd"), legacy),
+                                             (str(primary), None, primary)):
+            with self.subTest(explicit=explicit), patch.dict(os.environ, clear=True), \
+                    patch.object(sys, "platform", "win32"), patch.object(sys, "argv", ["runtime.py", "--version"]), \
+                    patch.object(shutil, "which", return_value=str(resolved) if resolved else None), \
+                    patch.object(os, "execv", side_effect=SystemExit(0)) as launch:
+                if explicit:
+                    os.environ["PROJECT_OS_CLI"] = explicit
+                with self.assertRaises(SystemExit):
+                    runtime.main()
+                launch.assert_called_once_with(sys.executable, [sys.executable, "-B", str(launcher.resolve()), "--version"])
 
 
     def test_service_skill_upgrade_preserves_edited_entry(self):

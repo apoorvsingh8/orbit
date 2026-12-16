@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 512 512" role="img" aria-labelledby="orbit-title">
+  <title id="orbit-title">Orbit</title>
+  <defs>
+    <mask id="orbit-cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <path fill="white" d="M0 0h512v512H0z"/>
+      <ellipse cx="256" cy="256" rx="75" ry="103" fill="none" stroke="black" stroke-width="31"/>
+    </mask>
+  </defs>
+  <g fill="#22C55E" mask="url(#orbit-cutout)">
+    <rect x="112" y="96" width="288" height="154" rx="24"/>
+    <rect x="112" y="262" width="288" height="154" rx="24"/>
+  </g>
+</svg>

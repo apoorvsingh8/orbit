@@ -1,4 +1,4 @@
-# Project stage index
+# Orbit stage index
 
 Follow the stages in order. Open the first stage whose output and check are incomplete. For a fresh run, start with Frame.
 

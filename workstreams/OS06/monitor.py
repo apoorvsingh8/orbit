@@ -1,4 +1,4 @@
-"""Deterministic, offline monitoring and recovery for Project OS."""
+"""Deterministic, offline monitoring and recovery for Orbit."""
 
 from __future__ import annotations
 

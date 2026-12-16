@@ -1,6 +1,6 @@
 # Check a candidate and verify a repair
 
-Use `quality.*` through the [shared command transport](v17-contract.md). The operator chooses a check and exact source files. Project OS copies those files to a private disposable directory and issues a receipt for that revision. It leaves the checked source unchanged. The approval grants one check, with no authority to edit, merge, publish or run an arbitrary command.
+Use `quality.*` through the [shared command transport](v17-contract.md). The operator chooses a check and exact source files. Orbit copies those files to a private disposable directory and issues a receipt for that revision. It leaves the checked source unchanged. The approval grants one check, with no authority to edit, merge, publish or run an arbitrary command.
 
 | Profile | Evidence | Runtime |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ from tempfile import TemporaryDirectory
 import itertools, json, subprocess, sys
 
 with TemporaryDirectory() as temp:
-    cli = [sys.executable, "-B", str(Path.cwd() / "project-os"), "--root", temp]
+    cli = [sys.executable, "-B", str(Path.cwd() / "orbit"), "--root", temp]
     subprocess.run([*cli, "init", "qa-demo"], check=True, stdout=subprocess.DEVNULL)
     ids = itertools.count()
     def command(action, **payload):
@@ -102,7 +102,7 @@ Use this check for an operator-selected static site with synthetic content on ma
 }
 ```
 
-1. The local administrator selects a trusted Chromium Headless Shell installation in a dedicated directory. Set `PROJECT_OS_CHROMIUM_SHELL` to the absolute path of the regular executable named `chrome-headless-shell` and `PROJECT_OS_CHROMIUM_SHA256` to its independently verified lowercase SHA-256. These are environment settings for the process hosting Project OS. A browser path or hash supplied in a command is rejected. Keep the installation and its runtime libraries outside the workspace and protected from editing. No automatic downloads or profile discovery occur.
+1. The local administrator selects a trusted Chromium Headless Shell installation in a dedicated directory. Set `PROJECT_OS_CHROMIUM_SHELL` to the absolute path of the regular executable named `chrome-headless-shell` and `PROJECT_OS_CHROMIUM_SHA256` to its independently verified lowercase SHA-256. These are environment settings for the process hosting Orbit. A browser path or hash supplied in a command is rejected. Keep the installation and its runtime libraries outside the workspace and protected from editing. No automatic downloads or profile discovery occur.
 2. Check `quality.list` for `browser_configured`. This reports host configuration only. Preview verifies the binary digest. The command requires macOS `sandbox-exec` and a shell capable of single-process headless operation and a DevTools pipe. Browser checks remain unavailable on Windows and Linux. A requested browser check never falls back to a static pass.
 3. Choose an in-scope HTML entry point. Supply 1–12 steps ending in a text assertion. A text step checks the rendered body for a case-sensitive substring of up to 128 characters. A click step requires one enabled target identified by `data-testid`, scrolls it into view, verifies the center is reachable, and sends mouse events. Test IDs allow 1–64 ASCII letters, digits, underscores or hyphens. The operator cannot pass executable expressions, a URL or launch flags. Use a new preview and grant if any step changes.
 4. Inspect the browser check for the completed step count, served paths and final 1024 × 768 PNG digest. The PNG and profile are discarded. A missing result, page exception, detected content-policy violation or out-of-scope request prevents a successful verdict. Sandbox startup failure or timeout blocks the run. Retests require the original scenario and a changed source revision. The gate rechecks the configured browser digest and source revision.

@@ -1,6 +1,6 @@
 # Subscription worker smoke test
 
-Run this opt-in test from the Project OS checkout. It uses the installed provider CLI and an existing personal sign-in. It creates a new temporary project, approves exactly one synthetic Markdown job, checks measured usage, and independently verifies the artifact before publication. Use a fresh verified account preflight for each provider. The command consumes included subscription quota.
+Run this opt-in test from the Orbit checkout. It uses the installed provider CLI and an existing personal sign-in. It creates a new temporary project, approves exactly one synthetic Markdown job, checks measured usage, and independently verifies the artifact before publication. Use a fresh verified account preflight for each provider. The command consumes included subscription quota.
 
 - For Codex, verify the first-party ChatGPT login, remaining included usage, and available credit status for the same personal account. Choose an exact ID from the installed CLI's model list. Keep automatic billing settings as observed. The test runs the Codex adapter with isolated subscription-home mode. [Codex usage guidance](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan)
 - For Claude Code, verify a first-party Pro or Max login and confirm that Usage credits are disabled in the account. Choose an exact model ID. Authentication status alone cannot establish the credit setting. [Claude Usage credits](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans)

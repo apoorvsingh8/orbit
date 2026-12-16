@@ -1,4 +1,4 @@
-# Project OS playbook for Claude Code
+# Orbit playbook for Claude Code
 
 ## Set up or resume
 
@@ -11,7 +11,7 @@
 
 Use `claude-subscription` on an approved request or mission policy. The workspace service configuration must explicitly set `allow_subscription` and provide sufficient token, wall time, and slot limits. Use a first-party Claude Code CLI with an existing Claude Max login and the exact model the operator approved. Keep the request on that route if it becomes unavailable. Never substitute an API key, API credits, or a paid provider, switch to a fallback model, or change shared login settings to make a request pass.
 
-A direct interactive coding session and a Project OS-managed provider run have different authorization boundaries. The Project OS adapter verifies the route before dispatch, and the service owns the approved digest, expiry, claim, and budgets. Do not substitute a direct `claude -p` invocation for a managed run. An installed CLI or selected model alone does not establish an eligible account route. Register the worker using `agent register WORKER --provider claude`. Add an explicit `--scope PATH` for the approved artifact area when setting up a mission worker. Queue and mission requests use `claude-subscription` as the execution provider.
+A direct interactive coding session and a Orbit-managed provider run have different authorization boundaries. The Orbit adapter verifies the route before dispatch, and the service owns the approved digest, expiry, claim, and budgets. Do not substitute a direct `claude -p` invocation for a managed run. An installed CLI or selected model alone does not establish an eligible account route. Register the worker using `agent register WORKER --provider claude`. Add an explicit `--scope PATH` for the approved artifact area when setting up a mission worker. Queue and mission requests use `claude-subscription` as the execution provider.
 
 1. Review the request or run `mission show ID` to inspect the frozen proposal. Confirm the provider, exact model, worker scope, expiry, acceptance checks, and repair bounds against the user's approval.
 2. Use the approved queue or mission command. For a single authorized dispatch opportunity use `service tick --mode execute` against the approved workspace. A supervised execute runner needs its own explicit authorization and must own the workspace runner lock. Keep ordinary background monitoring in monitor mode.
@@ -25,6 +25,6 @@ Hooks are a separate opt-in project configuration. The skill and installer work 
 
 ## Testing with local tools
 
-For browser testing, open `docs/browser-testing.md` in the active Project OS toolkit. For native iOS testing, open `docs/ios-simulator-testing.md`. Both guides contain copyable prompts and evidence requirements. Use the browser or Xcode Simulator access already available in this Claude Code session. If UI interaction requires the operator, give the operator the exact steps and record the resulting evidence or pending check.
+For browser testing, open `docs/browser-testing.md` in the active Orbit toolkit. For native iOS testing, open `docs/ios-simulator-testing.md`. Both guides contain copyable prompts and evidence requirements. Use the browser or Xcode Simulator access already available in this Claude Code session. If UI interaction requires the operator, give the operator the exact steps and record the resulting evidence or pending check.
 
 Use `PROJECT-OS.md` or the setup receipt to locate the durable launcher and its parent installation directory. Read `current` there and open the guide in `releases/<current>/docs/`. In an extracted ZIP or toolkit checkout, open its root `docs/` directory. Run tests only against the authorized test target with synthetic data.

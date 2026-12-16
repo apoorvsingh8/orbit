@@ -1,6 +1,6 @@
 # Workspace governance
 
-Run governance actions through the standard Project OS command envelope. `governance.status` shows the current policy and distinguishes measured, estimated, operator-reported, and unknown settlement counters. The workspace starts in propose mode with zero execution budget. The command policy governs new command workflows. Existing mission and queue controls retain their own compatibility paths.
+Run governance actions through the standard Orbit command envelope. `governance.status` shows the current policy and distinguishes measured, estimated, operator-reported, and unknown settlement counters. The workspace starts in propose mode with zero execution budget. The command policy governs new command workflows. Existing mission and queue controls retain their own compatibility paths.
 
 Use `governance.policy` to choose observe, propose, approved, or unattended mode and configure a tool allowlist, resource limits, and a cumulative dispatch limit. Approved mode requires single-use grants. Unattended mode accepts explicit bounded grants for compatible local operations and blocks remote writes. Changing the policy revision supersedes prior approvals. Uncertain work continues holding its reservation until reconciliation.
 

@@ -480,7 +480,7 @@ function renderV17PortfolioSettings(state) {
   if (!remote) card.append(element("p", "Remote action configuration status has not been reported.", "subtle"));
   const instructions = element("div", null, "console-rows");
   instructions.append(element("p", "Start a separate HTTPS listener on an approved private interface. Use the management credential only with its portfolio API.", "subtle"),
-    element("pre", "project-os remote-monitor serve --portfolio-actions --root WORKSPACE --bind PRIVATE_IP --peer CLIENT_IP --host CERTIFICATE_HOST --cert CERT_PEM --key PRIVATE_KEY_PEM", "artifact-preview"));
+    element("pre", "orbit remote-monitor serve --portfolio-actions --root WORKSPACE --bind PRIVATE_IP --peer CLIENT_IP --host CERTIFICATE_HOST --cert CERT_PEM --key PRIVATE_KEY_PEM", "artifact-preview"));
   card.append(disclosed("Connect a management client", instructions));
 
   const projects = {label: "Project scope", id: "projects", options: projection.items

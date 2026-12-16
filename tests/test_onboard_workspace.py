@@ -27,7 +27,7 @@ class WorkspaceOnboardingTests(unittest.TestCase):
             destination = cls.toolkit / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(data)
-            if name in {"setup.py", "project-os"}:
+            if name in {"setup.py", "orbit", "project-os"}:
                 destination.chmod(0o700)
 
     def setUp(self):
@@ -52,10 +52,10 @@ class WorkspaceOnboardingTests(unittest.TestCase):
         first = self.prepare()
         self.assertEqual(first["mode"], "init")
         self.assertEqual(first["project_id"], "project-s-working-folder")
-        self.assertEqual(first["launcher"], str(self.toolkit / "project-os"))
+        self.assertEqual(first["launcher"], str(self.toolkit / "orbit"))
         self.assertEqual(first["agent_routing"]["status"], "created")
         route = (self.root / "PROJECT-OS.md").read_text()
-        self.assertIn(str(self.toolkit / "project-os"), route)
+        self.assertIn(str(self.toolkit / "orbit"), route)
         self.assertIn("plan-settings.json", route)
         self.assertIn("preferred_worker", route)
         self.assertIn("PROJECT-OS.md", (self.root / "AGENTS.md").read_text())
@@ -151,7 +151,7 @@ class WorkspaceOnboardingTests(unittest.TestCase):
 
         first = setup(extraction / "setup.py", "--install-dir", str(install_dir), "--plans", "codex,claude",
                       "--preferred-worker", "claude", "--no-launch", "--no-browser")
-        self.assertEqual(first["project"]["launcher"], str(install_dir / "project-os"))
+        self.assertEqual(first["project"]["launcher"], str(install_dir / "orbit"))
         self.assertEqual(first["skills"]["codex"]["status"], "installed")
         self.assertEqual(first["skills"]["claude"]["status"], "installed")
         route_path = self.root / "PROJECT-OS.md"

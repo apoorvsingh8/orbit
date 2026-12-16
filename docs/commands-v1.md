@@ -1,6 +1,6 @@
-# Project OS commands v1
+# Orbit commands v1
 
-Send one JSON object to `project-os --root WORKSPACE command` on stdin or to the installed loopback dashboard's `POST /api/commands`.
+Send one JSON object to `./orbit --root WORKSPACE command` on stdin or to the installed loopback dashboard's `POST /api/commands`. From an installation, use the explicit `orbit` launcher path under its `install_dir`.
 
 ```json
 {"action":"planning.draft","request_id":"example-1","payload":{"goal":"Summarize the synthetic inventory"}}

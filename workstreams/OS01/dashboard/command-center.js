@@ -213,7 +213,7 @@ function renderGoalComposer(state) {
     if (value && (provider.value === "fixture" || payload.model)) submitConsoleCommand("planning.draft", payload);
   });
   if (!writeToken(state) && !state.fault) {
-    card.append(element("p", state.data ? "Open this dashboard through Project OS setup to submit commands." : "Checking command access…", "subtle"));
+    card.append(element("p", state.data ? "Open this dashboard through Orbit setup to submit commands." : "Checking command access…", "subtle"));
   }
   card.append(form);
   return card;

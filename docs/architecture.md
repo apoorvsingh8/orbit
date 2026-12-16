@@ -1,10 +1,10 @@
 # Architecture
 
-Project OS is a local project coordinator. A toolkit checkout supplies the CLI, dashboard, and supervision code. A workspace supplies the project ledger, configuration, artifacts, and private service state. The CLI binds operations to one resolved workspace root. Federation gives selected operations access to explicitly enrolled roots, each with its own task and activity state.
+Orbit by Keel Labs is a local project coordinator. A toolkit checkout supplies the CLI, dashboard, and supervision code. A workspace supplies the project ledger, configuration, artifacts, and private service state. The CLI binds operations to one resolved workspace root. Federation gives selected operations access to explicitly enrolled roots, each with its own task and activity state.
 
 ```mermaid
 flowchart TD
-    Operator[Operator or authorized host] --> CLI[Project OS CLI]
+    Operator[Operator or authorized host] --> CLI[Orbit CLI]
     CLI --> Core[Project event ledger]
     Core --> Cache[SQLite projection]
     CLI --> Service[Workspace monitor or execute runner]
@@ -85,6 +85,6 @@ The HTTP API projects metadata instead of queue instructions, mission prompts, o
 
 A local release binds the workspace's exact Git commit and tree, the approved task set, an independent review, and the committed bytes of the recorded evidence. Claims, reservations, and uncertain outcomes remain per workspace. Recover using the recorded claim and run identity, review the actual artifact or provider outcome, and use the reconciliation interface to record the decision. Restoring a previous service executable changes the service definition. Back up the journals and evidence separately before a data migration.
 
-Project OS 0.5 preserves the earlier project and queue formats and adds the persisted-activity channel. Python 3.10+ and platform filesystem features are required for the service. The LaunchAgent manager is macOS-specific. Dependency and mission tests use synthetic providers by default. Live provider availability, actual account entitlement, native Desktop source identity, and operator activation are separate verification steps.
+The persisted-activity channel preserves earlier project and queue formats. Python 3.10+ and platform filesystem features are required for the service. The LaunchAgent manager is macOS-specific. Dependency and mission tests use synthetic providers by default. Live provider availability, actual account entitlement, native Desktop source identity, and operator activation are separate verification steps.
 
 See [Operations](operations.md) for setup, commands, configuration, troubleshooting, and the local test entry points.

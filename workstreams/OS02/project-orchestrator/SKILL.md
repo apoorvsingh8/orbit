@@ -1,13 +1,13 @@
 ---
 name: project-orchestrator
-description: Set up, adopt, or resume a Project OS workspace with file-based routing, stage checks, and evidence. Use when starting a managed project, adding orchestration to an existing directory, or locating the next authorized stage.
+description: Set up, adopt, or resume a Orbit workspace with file-based routing, stage checks, and evidence. Use when starting a managed project, adding orchestration to an existing directory, or locating the next authorized stage.
 ---
 
-# Project Orchestrator
+# Orbit project orchestration
 
 ## Set up
 
-1. Establish the project directory and its existing instructions. For a new project use `project-os init`; for an existing project use `project-os adopt`. Use the installed CLI help to find the arguments. If the CLI is outside the current directory, use the skill's launcher. The bundled scaffold can also run independently. See [Scaffold commands](SCAFFOLD.md).
+1. Establish the project directory and its existing instructions. For a new project use `orbit init`; for an existing project use `orbit adopt`. Use the installed CLI help to find the arguments. If the CLI is outside the current directory, use the skill's launcher. The bundled scaffold can also run independently. See [Scaffold commands](SCAFFOLD.md).
 2. Read the setup report. Preserve existing files. If the existing router needs a link to the stage index, propose the smallest edit and follow the project's authorization rules.
 3. Open the workspace's `AGENTS.md`, then `CONTEXT.md`, then the current stage contract. Start with the branch of the tree named by that contract.
 4. Copy the blank project brief from `_templates/brief.md` to `stages/01_frame/brief.md`. Fill it with the agreed outcome, scope and acceptance criteria. Record open questions in the brief.
@@ -16,7 +16,7 @@ description: Set up, adopt, or resume a Project OS workspace with file-based rou
 
 1. Read the stage's listed inputs. When a working input is missing, return to the stage that owns it. Keep references and per-run artifacts in their designated locations.
 2. Carry out the stage process within the authorized scope. Save the output and record the check where the contract specifies it. A failed or missing check holds the stage. If an input or output is revised, repeat the affected checks before advancing.
-3. Use the Project OS task and evidence interfaces for assignment, progress, and release. Treat session references as pointers. Record claims about completed work with evidence and record any unresolved conditions.
+3. Use the Orbit task and evidence interfaces for assignment, progress, and release. Treat session references as pointers. Record claims about completed work with evidence and record any unresolved conditions.
 4. Leave a handoff that names the next stage, its exact inputs, the latest verdict, and any decision needed. A collaborator should be able to resume from the workspace files.
 
 The scaffold needs Python 3.10+ and uses files as its interface. To use it with another agent, give that agent the workspace's `AGENTS.md` as its entry point. [Third-party notice](THIRD-PARTY-LICENSE.txt).

@@ -1,0 +1,82 @@
+@font-face {
+  font-family: Inter;
+  src: url("./inter-latin.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 14px;
+  --base: #080a0d;
+  --surface: #0e1116;
+  --elevated: #151a20;
+  --sidebar: linear-gradient(180deg, #0e1116, #080a0d 60%);
+  --topbar: #14532d;
+  --topbar-ink: #f4f4f6;
+  --topbar-muted: #d1f3dc;
+  --ink: #f4f4f6;
+  --muted: #a1a8b1;
+  --line: #252b33;
+  --line-strong: #485460;
+  --surface-hover: #181d24;
+  --primary: #22c55e;
+  --primary-hover: #4ade80;
+  --on-primary: #080a0d;
+  --success: #62df8a;
+  --success-tint: #142a20;
+  --success-line: #305d43;
+  --warn: #fbc66a;
+  --warn-tint: #2a2115;
+  --warn-line: #684922;
+  --accent: #86baff;
+  --info-tint: #162638;
+  --authored: #c3c8ff;
+  --authored-tint: #222541;
+  --authored-line: #3c4379;
+  --focus: #62df8a;
+  --radius: 16px;
+  --shadow-card: 0 1px 4px #0006, 0 1px 2px #0004;
+  --shadow-hover: 0 4px 16px #0008;
+  --backdrop: #080a0dbd;
+  --ambient: radial-gradient(ellipse at 92% 0%, #22c55e16, transparent 62%);
+  --preview-glow: radial-gradient(ellipse at 95% 0%, #22c55e24, transparent 66%);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --base: #f4f4f6;
+  --surface: #fff;
+  --elevated: #f3f4f6;
+  --sidebar: linear-gradient(180deg, #f0fdf4, #fff 60%);
+  --topbar: #16a34a;
+  --topbar-ink: #071f10;
+  --topbar-muted: #10261a;
+  --ink: #111827;
+  --muted: #575f6d;
+  --line: #d8dce3;
+  --line-strong: #85919d;
+  --surface-hover: #f9fafb;
+  --primary-hover: #4ade80;
+  --success: #11683a;
+  --success-tint: #f0fdf4;
+  --success-line: #83bd96;
+  --warn: #854a06;
+  --warn-tint: #fffbeb;
+  --warn-line: #d5a35f;
+  --accent: #1e55a2;
+  --info-tint: #eff6ff;
+  --authored: #4237ad;
+  --authored-tint: #eef2ff;
+  --authored-line: #a3a8e9;
+  --focus: #166534;
+  --shadow-card: 0 1px 3px #11182712, 0 1px 2px #1118270b;
+  --shadow-hover: 0 4px 12px #1118271c;
+  --backdrop: #11182780;
+  --ambient: linear-gradient(180deg, #eaf7ee, transparent 28rem);
+  --preview-glow: radial-gradient(ellipse at 95% 0%, #22c55e19, transparent 66%);
+}
+
+::selection { background: var(--primary); color: var(--on-primary); }

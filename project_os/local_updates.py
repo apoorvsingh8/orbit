@@ -140,18 +140,19 @@ def apply_automatic_locked(install_dir, current):
             if sha256(regular(archive, MAX_ARCHIVE)).hexdigest() != approval["sha256"]:
                 raise ValueError("Current release archive is invalid")
             return {"status": "current", "release": current}
-        return _install_locked(install_dir, current, approval["sha256"], record, archive)
+        return _install_locked(install_dir, current, approval["sha256"], archive, record["release"])
     except (OSError, ValueError, RuntimeError):
         return {"status": "held", "reason": "verification_failed"}
 
 
-def _install_locked(install_dir, previous, expected, record, archive):
+def _install_locked(install_dir, previous, expected, archive, expected_release=None):
     from . import onboarding
     from .lifecycle_archive import member
 
     data = regular(archive, MAX_ARCHIVE)
-    if record["sha256"] != expected or sha256(data).hexdigest() != expected:
+    if sha256(data).hexdigest() != expected:
         raise ValueError("Archive differs from the explicitly approved SHA-256")
+    onboarding.launcher_files(install_dir)
     with TemporaryDirectory(prefix=".update-", dir=install_dir) as directory:
         candidate = Path(directory).resolve()
         try:
@@ -176,24 +177,30 @@ def _install_locked(install_dir, previous, expected, record, archive):
         except (BadZipFile, RuntimeError, NotImplementedError) as exc:
             raise ValueError("Invalid or unsupported update ZIP") from exc
         _, calculated = onboarding.payload(candidate)
-        if calculated != record["release"]:
+        if expected_release is not None and calculated != expected_release:
             raise ValueError("Extracted payload differs from the declared release")
         # Complete extraction cleanup before selecting the candidate. A failed cleanup
         # must not turn a successful selection into an apparent failed update.
         target, _ = onboarding.install(candidate, install_dir, select=False)
+    onboarding.launcher_files(install_dir, create=True)
     onboarding.select_release(install_dir, target.name)
     return {"status": "selected", "release": target.name, "previous": previous, "sha256": expected}
 
 
-def install(install_dir, expected):
+def install(install_dir, expected, *, archive=None):
     from . import onboarding
 
     if not sha(expected):
         raise ValueError("Supply the reviewed archive SHA-256")
     with onboarding.installation_lock(install_dir):
         previous = onboarding.verify_release(install_dir)
+        if archive is not None:
+            archive = archive.expanduser().absolute()
+            return _install_locked(install_dir, previous, expected, archive)
         directory = source_record(install_dir)
         if directory is None:
             raise ValueError("Set an opt-in local update source first")
         record, archive = manifest(directory)
-        return _install_locked(install_dir, previous, expected, record, archive)
+        if record["sha256"] != expected:
+            raise ValueError("Archive differs from the explicitly approved SHA-256")
+        return _install_locked(install_dir, previous, expected, archive, record["release"])

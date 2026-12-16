@@ -1,4 +1,4 @@
-"""Read-only authorization and resource decisions for a Project OS executor."""
+"""Read-only authorization and resource decisions for an Orbit executor."""
 
 import hashlib
 import json

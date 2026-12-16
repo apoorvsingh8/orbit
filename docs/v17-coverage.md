@@ -1,4 +1,4 @@
-# Project OS 1.1–1.7 integration coverage
+# Integration coverage for versions 1.1–1.7
 
 This is a working verification matrix. A completed module needs an installed/public path, successful positive and negative tests, and explicit limits. Record operating-system and provider scope separately.
 

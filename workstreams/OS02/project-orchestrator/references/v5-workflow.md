@@ -1,10 +1,10 @@
-# Project OS v0.5 host telemetry and service lifecycle
+# Orbit host telemetry and service lifecycle
 
 The monitor can report two independent signals. Desktop state and attention come from an approved endpoint that owns the existing Desktop threads. Persisted activity comes from the latest reported source update time read over the selected metadata transport. One signal can be available while the other is stale or unavailable.
 
 ## Persisted activity preview
 
-1. Use an explicitly authorized, initialized workspace and an approved absolute Codex executable. Check the registered IDs with `project-os --root WORKSPACE host-sync targets`. Keep that set scoped to the project.
+1. Use an explicitly authorized, initialized workspace and an approved absolute Codex executable. Check the registered IDs with `orbit --root WORKSPACE host-sync targets`. Keep that set scoped to the project.
 2. Merge the `host_activity` section into the workspace's service configuration after approval. Preserve its existing limits and unrelated settings.
 
    ```json
@@ -51,4 +51,4 @@ If the endpoint is unavailable, keep the monitor and report the Desktop signal a
 
 Run `restart` with the same source check used at activation. A checked upgrade that misses readiness restores its prior definition. Run `rollback` to restore the saved version on demand, including when the telemetry source is offline. Review the root CLI's `service status` and `host-sync status` after rollback. `stop` and `uninstall` retain existing project state and evidence.
 
-For isolated verification of the installed workflow, run the Project OS skill installer with `--skills-dir PATH` pointing to a private test directory, then invoke its `project-orchestrator/monitor_service.py` with that fixture workspace and label directory. Keep live activation and a user-wide skill upgrade with the authorized operator.
+For isolated verification of the installed workflow, run the Orbit skill installer with `--skills-dir PATH` pointing to a private test directory, then invoke its `project-orchestrator/monitor_service.py` with that fixture workspace and label directory. Keep live activation and a user-wide skill upgrade with the authorized operator.

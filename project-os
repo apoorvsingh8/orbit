@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Project OS checkout launcher."""
+"""Legacy checkout launcher for Orbit."""
 from project_os.__main__ import main
 
 raise SystemExit(main())

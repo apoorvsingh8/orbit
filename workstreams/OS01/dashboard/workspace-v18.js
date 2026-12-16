@@ -218,9 +218,25 @@ function renderAgentWorkspace(state, page) {
   }
 
   if (!client.selected.length) {
-    if (panes.dataset.selection !== "") {
+    const empty = !list(view.items).length;
+    if (panes.dataset.selection !== "" || panes.emptyWorkspace !== empty) {
       panes.dataset.selection = "";
-      panes.replaceChildren(consoleCard("Choose a thread", "Open a thread to read its activity and use Compare to keep two conversations in view."));
+      panes.emptyWorkspace = empty;
+      delete panes.dataset.count;
+      const card = empty
+        ? consoleCard("Start a workflow", "Describe an outcome. Orbit keeps the plan, decisions, and evidence together.")
+        : consoleCard("Choose a thread", "Open a thread to see its activity, or choose Compare to keep two conversations in view.");
+      card.classList.add("orbit-workspace-welcome");
+      if (empty) {
+        const mark = element("img");
+        mark.src = "./orbit.svg";
+        mark.alt = "";
+        mark.width = 48;
+        mark.height = 48;
+        card.prepend(mark);
+        card.append(pageLink("Set up coding plans", "#settings"));
+      }
+      panes.replaceChildren(card);
     }
     return;
   }

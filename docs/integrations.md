@@ -1,6 +1,6 @@
 # Register and run a reviewed local integration
 
-Project OS inventories declared, installed, and host-reported integrations. These evidence tiers help you find candidates. A catalog listing, authenticated host session, or installed plugin does not authorize Project OS to run it. The executable path below supports one locally staged Python MCP stdio tool or JSON plugin operation at a time. Markdown skills are available as pinned guidance. [Discovery and evidence tiers](capability-discovery.md)
+Orbit inventories declared, installed, and host-reported integrations. These evidence tiers help you find candidates. A catalog listing, authenticated host session, or installed plugin does not authorize Orbit to run it. The executable path below supports one locally staged Python MCP stdio tool or JSON plugin operation at a time. Markdown skills are available as pinned guidance. [Discovery and evidence tiers](capability-discovery.md)
 
 ## Find a candidate and check its fit
 
@@ -13,7 +13,7 @@ Use the [commands/v1 envelope](v17-contract.md). Run commands through the checko
 | `integrations.recommend` | `{"id":"local-mcp-stdio"}` | Staging and review steps for that recipe. Other IDs are `local-json-plugin` and `local-markdown-skill`. |
 | `integrations.select` | `{"task_id":"report","provider":"claude","capabilities":["reporting"]}` | Best matching pinned integration and ranked alternatives. Existing task capabilities also apply. Selection does not grant execution. |
 
-Use the external catalogs to identify the publisher, review the package, and choose a version. Project OS leaves installation under operator control. It does not fetch a remote package, execute its install script, enable ambient provider tools, or inherit configured connector credentials. Many marketplace entries depend on a remote service or external runtime. Those stay discovery-only. [MCP Registry](https://modelcontextprotocol.io/registry/about) · [Codex plugins](https://learn.chatgpt.com/docs/plugins) · [Claude Code plugins](https://code.claude.com/docs/en/plugins/install)
+Use the external catalogs to identify the publisher, review the package, and choose a version. Orbit leaves installation under operator control. It does not fetch a remote package, execute its install script, enable ambient provider tools, or inherit configured connector credentials. Many marketplace entries depend on a remote service or external runtime. Those stay discovery-only. [MCP Registry](https://modelcontextprotocol.io/registry/about) · [Codex plugins](https://learn.chatgpt.com/docs/plugins) · [Claude Code plugins](https://code.claude.com/docs/en/plugins/install)
 
 ## Stage and pin exact source
 
@@ -33,7 +33,7 @@ Use `integrations.validate {"id":"example"}` to check the current pin without ru
 4. Call `integrations.execute` with the same `tool_id` and `arguments`, the approved `grant_id`, and a unique `run_id`. The grant can dispatch once. Check `integrations.receipt {"run_id":"example-run"}` for outcome and evidence.
 5. Revoke a registration with `integrations.revoke {"id":"example"}` or revoke one grant with `tools.revoke {"id":"example-grant"}`. An uncertain outcome stays held. Revocation prevents future starts; an already started process has a bounded deadline.
 
-The MCP worker negotiates the pinned protocol, reads the tool list, matches the exact named tool and its input/output schemas, and sends one call. A plugin receives a single newline-framed JSON object with the pinned `tool` name and `arguments`. It must return a single newline-framed JSON object matching the approved output schema. Project OS stores result digests and a schema-checked projection. Arbitrary result strings are represented by digest and character count. Use synthetic or explicitly approved inputs. [MCP tools protocol](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
+The MCP worker negotiates the pinned protocol, reads the tool list, matches the exact named tool and its input/output schemas, and sends one call. A plugin receives a single newline-framed JSON object with the pinned `tool` name and `arguments`. It must return a single newline-framed JSON object matching the approved output schema. Orbit stores result digests and a schema-checked projection. Arbitrary result strings are represented by digest and character count. Use synthetic or explicitly approved inputs. [MCP tools protocol](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 
 ## Platform and isolation
 

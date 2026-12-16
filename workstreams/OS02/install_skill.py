@@ -1,4 +1,4 @@
-"""Install or upgrade the project-orchestrator skill without overwriting local edits."""
+"""Install the Orbit project-orchestrator skill and preserve local edits on upgrade."""
 
 import argparse
 import hashlib

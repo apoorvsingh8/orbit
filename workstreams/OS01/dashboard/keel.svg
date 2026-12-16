@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 512 512" role="img" aria-labelledby="keel-title">
+  <title id="keel-title">Keel</title>
+  <defs>
+    <mask id="keel-cutout" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+      <path fill="white" d="M0 0h512v512H0z"/>
+      <path d="M208 156v200" fill="none" stroke="black" stroke-width="30" stroke-linecap="round"/>
+      <path d="M208 259l116-103M216 253l108 103" fill="none" stroke="black" stroke-width="33" stroke-linecap="round"/>
+    </mask>
+  </defs>
+  <g fill="#22C55E" mask="url(#keel-cutout)">
+    <rect x="112" y="96" width="288" height="154" rx="24"/>
+    <rect x="112" y="262" width="288" height="154" rx="24"/>
+  </g>
+</svg>

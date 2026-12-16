@@ -138,6 +138,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("Content-Security-Policy",
                          "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+                         "img-src 'self'; font-src 'self'; "
                          "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.end_headers()
         self.wfile.write(content)
@@ -258,7 +259,7 @@ def create_server(root, *, bind, peers, cert, key, host=None, port=8843, portfol
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="project-os remote-monitor", description=__doc__)
+    parser = argparse.ArgumentParser(prog="orbit remote-monitor", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve", help="Start a dedicated read-only HTTPS listener")
     serve.add_argument("--root", required=True, type=Path)

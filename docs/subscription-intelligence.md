@@ -1,10 +1,10 @@
 # Subscription quota and continuity
 
-Project OS stores quota observations for the selected workspace. Use an opaque account label for each native login you intend to track. Associate aliases with the same account only when you know they refer to that login. A native refresh reads whichever account is currently signed in to the CLI on that host. Choose a different label when you switch accounts.
+Orbit stores quota observations for the selected workspace. Use an opaque account label for each native login you intend to track. Associate aliases with the same account only when you know they refer to that login. A native refresh reads whichever account is currently signed in to the CLI on that host. Choose a different label when you switch accounts.
 
 ```sh
 printf '%s\n' '{"action":"subscriptions.refresh","request_id":"quota-first","payload":{"provider":"claude-subscription","account":"personal-claude","enabled":true}}' \
-  | project-os --root WORKSPACE command
+  | ./orbit --root WORKSPACE command
 ```
 
 See [native subscription usage](native-subscription-usage.md) for supported providers and what their local metadata can disclose.

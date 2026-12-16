@@ -56,3 +56,15 @@ Use the writable loopback dashboard for a disposable project. Seed two managed w
 6. Switch between disposable projects while reading a conversation. Check that the second project shows only its own threads and never displays delayed messages from the first project. Run `node --test workstreams/OS01/dashboard-tests/*.test.cjs` to verify request fencing and comparison selection programmatically.
 
 For continuity execution and strict quota boundaries, run `python3 -B -m unittest workstreams.OS06.test_orchestrator workstreams.OS07.test_subscriptions -q`. These suites use synthetic provider evidence and exercise exact approval, default waiting, near-limit opt-in, and outcome fencing.
+
+## Orbit branding smoke check
+
+Start a disposable Orbit install and open its loopback dashboard in Chrome.
+
+- Confirm the page title and sidebar wordmark read **Orbit by Keel Labs**, and the shared `orbit.svg` loads in the dashboard and is declared as the favicon. The Orbit wordmark should return to Workspace.
+- At 320 CSS px, open the mobile menu with the keyboard and choose Settings. Confirm the menu closes after navigation, Coding plans is usable, and the document has no horizontal overflow.
+- On the dedicated monitor, verify the Orbit mark, the accessible Monitoring token label, and the Connect button. A trusted local HTTPS fixture should serve `/orbit.svg` as `image/svg+xml` with the same bytes as the dashboard mark. Keep monitor access checks on the dedicated HTTPS server.
+
+## Keel theme smoke check
+
+Open a disposable dashboard and a dedicated monitor in separate fresh browser origins. Each starts in dark mode. Use the keyboard to select **Switch to light mode**, reload to confirm light persists, and switch back to dark. Verify the Orbit and Keel marks, Inter in the rendered interface, and requests for the font and theme assets from the same origin. Try a 320 CSS px viewport in both themes. Check the dashboard menu and Settings, and verify the monitor's Connect control remains 44 px high. Run `node --test workstreams/OS01/dashboard-tests/*.test.cjs` for dark default, persistence, accessible control labels, and the storage-denied fallback.

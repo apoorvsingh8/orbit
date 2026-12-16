@@ -1,4 +1,4 @@
-"""Build or verify a local, checksummed Project OS distribution."""
+"""Build or verify a local, checksummed Orbit distribution."""
 
 import argparse
 from hashlib import sha256

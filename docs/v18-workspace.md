@@ -6,7 +6,7 @@ The command line uses the same workspace selection and approval rules as the das
 
 ```sh
 printf '%s\n' '{"action":"workspace.list","request_id":"attention-1","payload":{"filter":"attention"}}' \
-  | project-os --root WORKSPACE command
+  | ./orbit --root WORKSPACE command
 ```
 
 - `workspace.list` lists workspace activity. Use `query` for a metadata search and `filter` for views such as `active`, `attention`, `pinned`, and `snoozed`.

@@ -1,14 +1,14 @@
 # Governed native worker sessions
 
-Project OS can run a private Codex App Server thread or a Claude Code streaming session. Each starts in an empty runtime directory with the configured model and native personal subscription login. These workers return candidate text for review. Repository application and independent verification require their own workflow and approval.
+Orbit can run a private Codex App Server thread or a Claude Code streaming session. Each starts in an empty runtime directory with the configured model and native personal subscription login. These workers return candidate text for review. Repository application and independent verification require their own workflow and approval.
 
-The native credential guards currently require macOS. Adopted metadata references and standalone Project OS console reads use the normal foreground platform scope. Session commands use the workspace selected by the existing command router.
+The native credential guards currently require macOS. Adopted metadata references and standalone Orbit console reads use the normal foreground platform scope. Session commands use the workspace selected by the existing command router.
 
 ## Approve and open a session
 
 Register the chosen provider's worker with the `session-worker` capability and a workspace scope covering `sessions/SESSION_ID`. Enable subscription use in this workspace. For Claude, attest its actual Usage credits-off setting. For Codex, the broker checks fresh personal ChatGPT plan metadata, included quota and absence of reported credits before each native turn. Server billing telemetry is unavailable. Exact requested IDs stay bound to the grant. The Codex client confirms the configured model and rejects a reported reroute. Ordinary completion lacks a positively observed model ID. Claude requires a matching sole model in its completion metadata. [Codex App Server](https://learn.chatgpt.com/docs/app-server) [Claude Code CLI](https://code.claude.com/docs/en/cli-reference)
 
-Send commands through `project-os --root WORKSPACE command` using the [shared JSON command envelope](commands-v1.md). Every prompt or amendment has its own single-use grant.
+Send commands through `./orbit --root WORKSPACE command` using the [shared JSON command envelope](commands-v1.md). Every prompt or amendment has its own single-use grant.
 
 1. Send `sessions.preview` with `operation:"start"`, a workspace-local `id`, `provider`, `model`, `worker`, `instruction`, and `estimate`. The estimate has zero monetary admission, one slot, positive tokens, and a wall budget of 1–120 seconds. Reported token usage can exceed the estimate because the provider counts its own context.
 2. Allow `session-turn` in the governance policy and reserve enough workspace capacity. Use `governance.request` with the returned exact scope and estimate and `max_runs:1`. Use `governance.approve` for the returned fingerprint and an expiry.

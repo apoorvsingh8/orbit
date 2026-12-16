@@ -11,7 +11,7 @@ Use Python 3.10 or later and pass the target workspace path to the scaffold scri
 
 If an adopted `AGENTS.md` or `CONTEXT.md` has different content, review the reported collision and use that project's authorization rules for updating its routing. The walk checks the entry-to-stage route and reports the first stage that needs attention. Newly scaffolded workspaces should pass the structural walk with the frame stage waiting for inputs.
 
-The scaffold installs the workspace routing and templates. The Project OS runtime owns the project identifier, task and event records, writer lock, and SQLite projection. Stage verdict files document local checks. Release requires the runtime's evidence and approval flow.
+The scaffold installs the workspace routing and templates. The Orbit runtime owns the project identifier, task and event records, writer lock, and SQLite projection. Stage verdict files document local checks. Release requires the runtime's evidence and approval flow.
 
 ## Runtime CLI from another directory
 
@@ -19,4 +19,10 @@ The installed skill has a `runtime.py` launcher. It keeps the caller's working d
 
     python3 -B ~/.agents/skills/project-orchestrator/runtime.py --root /path/to/project resume
 
-Put the `project-os` executable on PATH, set `PROJECT_OS_CLI` to its path, or set `PROJECT_OS_ROOT` to a trusted checkout that contains the `project_os` package. The explicit executable takes priority. When using a checkout, the launcher imports the package from that checkout.
+Set `PROJECT_OS_CLI` to the installed `orbit` launcher's exact path, or set `PROJECT_OS_ROOT` to a trusted checkout that contains the `project_os` package. The explicit executable takes priority. When using a checkout, the launcher imports the package from that checkout. With neither variable set, the bridge uses its existing `project-os` lookup on PATH. Other tools can use the name `orbit`, so use the full launcher path for an installed copy and `./orbit` from a checkout.
+
+## Upgrade existing workspace guidance
+
+Upgrade the toolkit through the reviewed ZIP using the upgrade section in its `START-HERE.md`. A project-local copy of this skill can find those same instructions in the active toolkit release identified by `PROJECT-OS.md` or the saved setup receipt. Keep the existing workspace, its `.project-os` state, and any authored routing or stage files. The existing `project-os` launcher continues to use the installed toolkit after upgrade or rollback.
+
+To refresh an existing managed Codex skill in this workspace, confirm that its `.agents/skills` directory and its parent are ordinary local directories inside the project. Use the active release's `workstreams/OS02/install_skill.py` with `--skills-dir "$workspace/.agents/skills" --upgrade`. The installer updates files it previously recorded when their bytes still match and reports edited files for you to merge manually. For Claude Code, preview with `--claude-project "$workspace" --dry-run`. That workflow preserves existing skill files and instructions and reports collisions. Use the installed launcher to resume the project after reviewing the result.

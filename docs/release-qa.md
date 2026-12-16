@@ -9,7 +9,7 @@ PROJECT_OS_RELEASE_SURFACES=1 python3 -B -m unittest discover -s tests -p 'test_
 
 The surface suite requires ephemeral loopback and OpenSSL for synthetic TLS certificates. It uses an isolated home, a digest-approved ZIP if supplied, and an executable path containing fixture providers only. The receiver is a temporary loopback server. It intentionally returns one failure before acknowledging a retry.
 
-For exact ZIP acceptance, set `PROJECT_OS_CANDIDATE_ZIP` and independently pin its `PROJECT_OS_CANDIDATE_SHA256`. The foreground portability test runs under the host's Python with an empty executable path and a Unicode workspace name. Repeat it on each platform claimed by the release. It exercises setup with no dashboard or provider, ledger creation, and reopening after removing the extracted source. The POSIX background-dashboard and TLS transport checks are separate from the foreground smoke.
+To check the exact Orbit 1.8 release, set `PROJECT_OS_CANDIDATE_ZIP` to `Orbit-v1.8.zip` and independently pin its `PROJECT_OS_CANDIDATE_SHA256`. The foreground portability test runs under the host's Python with an empty executable path and a Unicode workspace name. Repeat it on each platform claimed by the release. It exercises setup with no dashboard or provider, ledger creation, and reopening after removing the extracted source. The POSIX background-dashboard and TLS transport checks are separate from the foreground smoke.
 
 ## Live-provider receipt bundle
 

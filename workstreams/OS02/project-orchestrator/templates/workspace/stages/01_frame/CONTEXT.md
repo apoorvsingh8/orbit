@@ -1,4 +1,4 @@
-# 01 Frame
+# Orbit stage 01 · Frame
 
 ## Inputs
 

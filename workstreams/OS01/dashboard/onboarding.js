@@ -108,8 +108,8 @@ function workspaceSetupRequest(record, newlyAdded = []) {
   const instructions = names
     ? `Copy the request and paste it into your coding agent to apply the saved ${names} setup.`
     : "If you still need workspace skill setup, copy the request and paste it into your coding agent.";
-  const request = "Please finish Project OS setup for this workspace using its saved coding plans. "
-    + "Read PROJECT-OS.md to find the installed Project OS launcher and workspace path. "
+  const request = "Please finish Orbit setup for this workspace using its saved coding plans. "
+    + "Read PROJECT-OS.md to find the installed Orbit launcher and workspace path. "
     + "Run the installed setup.py from that installation for this workspace with no plan arguments so it reuses the saved choices. "
     + "Limit the operation to workspace-local setup and the dashboard.";
   const box = element("div", null, "plan-setup-request");
@@ -158,7 +158,7 @@ function renderOnboarding(page) {
   } else if (context.phase === "failed") {
     view = smallSettingsPanel("Project settings could not be read.", true);
   } else if (context.phase === "unsupported") {
-    view = smallSettingsPanel("Open the dashboard through Project OS setup to manage coding plans.");
+    view = smallSettingsPanel("Open the dashboard through Orbit setup to manage coding plans.");
   } else if (context.phase === "loading" || !context.record) {
     view = smallSettingsPanel("Loading project settings…");
   } else {
@@ -231,7 +231,7 @@ function codingPlanForm(context) {
     context.message = "";
   });
   actions.append(save, skip);
-  if (!writable) form.append(element("p", "Settings are read-only here. Open the dashboard through Project OS setup to edit them.", "subtle"));
+  if (!writable) form.append(element("p", "Settings are read-only here. Open the dashboard through Orbit setup to edit them.", "subtle"));
   form.append(actions, status);
   panel.append(form);
 
@@ -313,7 +313,7 @@ function starterOverview() {
   starter.append(element("h2", "Start with a task"),
     element("p", "Tell your coding agent what you want to accomplish. Ask it to record the first task here so you can track it."));
   const actions = element("div", null, "settings-actions");
-  const prompt = "Use Project OS in the workspace we just set up. Ask what I want to accomplish, then record the first task and show it in the dashboard.";
+  const prompt = "Use Orbit in the workspace we just set up. Ask what I want to accomplish, then record the first task and show it in the dashboard.";
   actions.append(copyRequest("Copy starter prompt", prompt, "Starter prompt copied."), pageLink("View tasks", "#tasks"));
   starter.append(actions);
 

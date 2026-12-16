@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a deterministic Project OS ZIP from a reviewed Git commit."""
+"""Build a deterministic Orbit ZIP from a reviewed Git commit."""
 
 import argparse
 from hashlib import sha256
@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT))
 from project_os.lifecycle_archive import member, publish
-from project_os.onboarding import bundle_path, payload, payload_digest
+from project_os.onboarding import PYTHON_LAUNCHERS, bundle_path, payload, payload_digest
 
 
 def git(*args):
@@ -69,7 +69,7 @@ def archive(output, commit, *, working_tree=False, release_manifest=False):
                 for name, data in sorted(files.items()):
                     entry = ZipInfo(name)
                     entry.create_system = 3
-                    mode = 0o755 if name in ("project-os", "setup.py") else 0o644
+                    mode = 0o755 if name in PYTHON_LAUNCHERS or name == "setup.py" else 0o644
                     entry.external_attr = (0o100000 | mode) << 16
                     entry.compress_type = ZIP_DEFLATED
                     bundle.writestr(entry, data, compresslevel=9)

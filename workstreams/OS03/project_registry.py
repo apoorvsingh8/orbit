@@ -1,4 +1,4 @@
-"""Local registry for explicit Project OS enrollment and ID-based selection."""
+"""Local registry for explicit Orbit enrollment and ID-based selection."""
 
 from contextlib import closing, contextmanager
 import hashlib
@@ -38,15 +38,15 @@ def _identity(root, project_id=None):
 
     storage = safe_path(root / ".project-os")
     events = safe_path(storage / "events")
-    require(events.is_dir(), "Workspace has no Project OS event directory")
+    require(events.is_dir(), "Workspace has no Orbit event directory")
     marker = _regular_file(events / CREATION_EVENT)
-    require(marker.is_file(), "Workspace has no Project OS creation event")
+    require(marker.is_file(), "Workspace has no Orbit creation event")
     body = marker.read_bytes()
     event = json.loads(body.decode("utf-8"))
     require(isinstance(event, dict) and type(event.get("schema_version")) is int
             and event["schema_version"] == 1 and type(event.get("sequence")) is int
             and event["sequence"] == 1 and event.get("kind") == "project.created"
-            and isinstance(event.get("data"), dict), "Invalid Project OS creation event")
+            and isinstance(event.get("data"), dict), "Invalid Orbit creation event")
     marker_id = event["data"].get("id")
     identifier(marker_id)
     require(project_id is None or marker_id == project_id, "Workspace project ID does not match enrollment")

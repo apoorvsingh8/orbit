@@ -18,7 +18,7 @@ Follow the founder's stated delegation preference for the current project. When 
 ## Prepare and dispatch
 
 1. Read `AGENTS.md` plus the stage and project contracts. Use [the task brief](task-brief.md) for each assignment. Check the absolute workspace, the task's workspace-relative scopes, and active claims. Inspect changed paths at handoff. Keep in-scope work moving while a genuine permission or scope decision is pending.
-2. Run `project-os --root WORKSPACE resume` and `project-os --root WORKSPACE dispatch-plan`. If the project uses policy or budgets, pass its approved input to `project-os --root WORKSPACE policy REQUEST.json` before performing the host action. A dispatch plan identifies eligible work. Host permissions and policy determine whether it can be sent.
+2. Run `orbit --root WORKSPACE resume` and `orbit --root WORKSPACE dispatch-plan`. If the project uses policy or budgets, pass its approved input to `orbit --root WORKSPACE policy REQUEST.json` before performing the host action. A dispatch plan identifies eligible work. Host permissions and policy determine whether it can be sent.
 3. Find existing chats using Codex `list_threads` on the correct host. Start with recent results, then page through history if needed. Match stable IDs from the project registry and confirm project or workspace context. Use `read_thread` with `includeTurns: false` to confirm metadata, and read a bounded latest turn only when authorized and necessary. Match by ID even when titles coincide.
 4. Register an authorized agent and bind its actual session with `agent register AGENT --session-ref THREAD_ID --scope SCOPE`. Assign the task and retain the returned claim. Run `dispatch-request TASK --claim CLAIM` and compare the returned session, scope, and claim with the approved brief.
 5. Use the host tool authorized for the action. For work within the current thread, use the host's subagent tools where subagents were authorized. Reuse an existing sidebar chat through `send_message_to_thread` only when the user has given the explicit permission that tool requires. Use `create_thread` only when the user explicitly requested a new sidebar chat. If host delivery lacks authorization, leave the approved brief and assignment available to resume. A dispatch request records the prepared action and host delivery must be observed separately.
@@ -42,8 +42,8 @@ Call Codex `wait_threads` with those arguments, adding the observed `hostId` to 
 If the workspace has a coordination registry, send a metadata-only projection of the actual host payload to the CLI on stdin. Keep the observed IDs and statuses, including object-shaped status when supplied. Omit turn content and other session data.
 
 ```sh
-project-os --root WORKSPACE observe-threads < observation.json
-project-os --root WORKSPACE monitor
+orbit --root WORKSPACE observe-threads < observation.json
+orbit --root WORKSPACE monitor
 ```
 
 The input object can contain `polls` with entries shaped as `{"thread":{"id":"…","status":"…"}}` or `threads` with entries shaped as `{"id":"…","status":"…"}`. Use the host tool's real observation to populate that object. Report observed status separately from task completion. Record an authorized heartbeat against the active claim only when supported by evidence of live work.

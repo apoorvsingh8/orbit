@@ -1,20 +1,29 @@
-# Distribution and workspace lifecycle
+# Orbit distribution and workspace lifecycle
 
 Start with the ZIP's [agent instructions](../../START-HERE.md). Install into a separate per-user folder, then reuse its launcher and the selected workspace's `PROJECT-OS.md`. A model, agent login, and background monitor are optional for onboarding and diagnostics.
+
+For the first upgrade from Project OS, use the extracted Orbit toolkit's `setup.py` with the intact local Orbit ZIP and its reviewed checksum. The existing installation and workspace directories retain their names, and both launchers address the selected release. Use `python` on Windows.
+
+```sh
+python3 "$orbit_extract/setup.py" installation update --install-dir "$existing_install" \
+  --archive "$orbit_zip" --sha256 "$reviewed_sha256"
+```
+
+The explicit archive leaves any configured update channel in place. Reopen the dashboard from the installed setup script. [First upgrade and rollback](../../START-HERE.md#upgrade-an-existing-installation)
 
 ## Build and check a ZIP
 
 Build from a reviewed checkout. Keep the checksum with the archive and compare it through a trusted distribution channel.
 
 ```sh
-python3 -B workstreams/OS02/distribution.py build --source . --output /path/to/new/project-os.zip
-python3 -B workstreams/OS02/distribution.py verify --archive /path/to/project-os.zip --sha256 SHA256
+python3 -B workstreams/OS02/distribution.py build --source . --output /path/to/new/Orbit-v1.8.zip
+python3 -B workstreams/OS02/distribution.py verify --archive /path/to/Orbit-v1.8.zip --sha256 SHA256
 ```
 
 For a reviewed commit and update channel, build the ZIP, checksum and `release.json` together.
 
 ```sh
-python3 -B scripts/build-onboarding-zip.py --commit REVIEWED_COMMIT --release-manifest --output /path/to/new/project-os.zip
+python3 -B scripts/build-onboarding-zip.py --commit REVIEWED_COMMIT --release-manifest --output /path/to/new/Orbit-v1.8.zip
 ```
 
 The builder uses fixed archive metadata and an allowlist shared with setup. Existing output paths are protected. Checksums verify integrity. Trust in the archive depends on how its expected checksum was obtained.
@@ -84,4 +93,4 @@ The check reports a different available payload, the current payload, or a disab
 
 Review the exact archive digest before passing it to `installation update`. The installer checks both the archive and the extracted payload before switching the release pointer. Keep the previous release ID from the receipt. Reopen a dashboard using the existing stop/open commands when ready to use the new release.
 
-Run `installation auto --sha256 REVIEWED_ARCHIVE_SHA256` to let setup or `dashboard open` select that exact archive when available from the configured folder. Run `installation auto` to inspect the pin. The authorization applies to one archive and the currently selected base release. It becomes inactive once a different release is selected. `installation auto --disable`, a source change, and manual rollback clear the pin. If verification fails, the old release stays selected. If a managed dashboard fails its startup check during automatic activation, Project OS verifies and restores the previous release, clears the pin, and tries to open the dashboard on that release.
+Run `installation auto --sha256 REVIEWED_ARCHIVE_SHA256` to let setup or `dashboard open` select that exact archive when available from the configured folder. Run `installation auto` to inspect the pin. The authorization applies to one archive and the currently selected base release. It becomes inactive once a different release is selected. `installation auto --disable`, a source change, and manual rollback clear the pin. If verification fails, the old release stays selected. If a managed dashboard fails its startup check during automatic activation, Orbit verifies and restores the previous release, clears the pin, and tries to open the dashboard on that release.

@@ -114,7 +114,10 @@ class DistributionTests(unittest.TestCase):
     def test_distribution_walk_ignores_transient_workspaces(self):
         source = self.fixture / "source"
         for name in ("setup.py", "project-os", "project_os/onboarding.py", "project_os/dashboard.py",
-                     "workstreams/OS01/dashboard/index.html", "workstreams/OS05/INTELLIGENCE-v17.md"):
+                     "workstreams/OS01/dashboard/index.html", "workstreams/OS01/dashboard/inter-latin.woff2",
+                     "workstreams/OS01/dashboard/Inter-OFL.txt", "workstreams/OS01/dashboard/other.woff2",
+                     "workstreams/OS01/dashboard/private-notes.txt",
+                     "workstreams/OS05/INTELLIGENCE-v17.md"):
             item = source / name
             item.parent.mkdir(parents=True, exist_ok=True)
             item.write_bytes(b"Fixture\n")
@@ -130,6 +133,10 @@ class DistributionTests(unittest.TestCase):
         with patch.object(os, "scandir", side_effect=scan):
             files, _ = onboarding.payload(source)
         self.assertIn("workstreams/OS05/INTELLIGENCE-v17.md", files)
+        self.assertIn("workstreams/OS01/dashboard/inter-latin.woff2", files)
+        self.assertIn("workstreams/OS01/dashboard/Inter-OFL.txt", files)
+        self.assertNotIn("workstreams/OS01/dashboard/other.woff2", files)
+        self.assertNotIn("workstreams/OS01/dashboard/private-notes.txt", files)
         self.assertFalse(any("temporary-workspace" in name for name in files))
 
     def test_explicit_install_rollback_and_checksum_refusal(self):
@@ -160,6 +167,31 @@ class DistributionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checksum"):
             onboarding.installation_action(install, "rollback", target.name)
         self.assertEqual(onboarding.verify_release(install), first)
+
+    def test_orbit_wrapper_conflicts_preserve_existing_executables_and_release(self):
+        install = self.fixture / "install"
+        with onboarding.installation_lock(install):
+            _, _ = onboarding.install(ROOT, install)
+        pointer = (install / "current").read_bytes()
+        old_alias = (install / "project-os").read_bytes()
+        orbit = install / "orbit"
+        orbit.unlink()
+        orbit.write_bytes(b"unrelated executable bytes")
+        with onboarding.installation_lock(install), self.assertRaisesRegex(ValueError, "unsafe launcher: orbit"):
+            onboarding.install(ROOT, install)
+        self.assertEqual(orbit.read_bytes(), b"unrelated executable bytes")
+        self.assertEqual(onboarding.preferred_launcher(install, durable=True), install / "project-os")
+        orbit.unlink()
+        if os.name != "nt":
+            outside = self.fixture / "unrelated-orbit"
+            outside.write_bytes(b"unrelated executable target")
+            orbit.symlink_to(outside)
+            with onboarding.installation_lock(install), self.assertRaisesRegex(ValueError, "unsafe launcher: orbit"):
+                onboarding.install(ROOT, install)
+            self.assertTrue(orbit.is_symlink())
+            self.assertEqual(outside.read_bytes(), b"unrelated executable target")
+        self.assertEqual((install / "current").read_bytes(), pointer)
+        self.assertEqual((install / "project-os").read_bytes(), old_alias)
 
 
 if __name__ == "__main__":

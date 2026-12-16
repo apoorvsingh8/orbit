@@ -1,4 +1,4 @@
-"""Validate and inspect a Project OS requirements and task graph."""
+"""Validate and inspect Orbit requirements and task graphs."""
 
 import argparse
 from collections import defaultdict

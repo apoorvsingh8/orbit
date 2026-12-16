@@ -17,8 +17,11 @@ from .portability import WINDOWS, display_command, file_lock, is_link, python_co
 
 
 PLAN_IDS = {"codex", "claude", "local", "manual", "none"}
-TOP_LEVEL = {"setup.py", "project-os", "START-HERE.md", "README.md", "AGENTS.md", "CLAUDE.md",
-             "CONTEXT.md", "THIRD-PARTY-NOTICES.md", ".gitignore"}
+CLI = "orbit"
+LEGACY_CLI = "project-os"
+PYTHON_LAUNCHERS = {CLI, LEGACY_CLI}
+TOP_LEVEL = {"setup.py", *PYTHON_LAUNCHERS, "orbit.cmd", "project-os.cmd", "START-HERE.md", "README.md", "AGENTS.md", "CLAUDE.md",
+             "CONTEXT.md", "LICENSE", "THIRD-PARTY-NOTICES.md", ".gitignore"}
 WORKSTREAMS = {"OS02", "OS03", "OS04", "OS05", "OS06", "OS07"}
 OPERATOR_GUIDES = {
     "workstreams/OS02/CLAUDE-CODE.md",
@@ -54,7 +57,8 @@ def bundle_path(value):
     if parts[:3] == (".claude", "skills", "project-orchestrator"):
         return len(parts) == 4 and path.suffix == ".md"
     if parts[:3] == ("workstreams", "OS01", "dashboard"):
-        return len(parts) == 4 and path.suffix in {".css", ".html", ".js"}
+        return len(parts) == 4 and (path.suffix in {".css", ".html", ".js", ".svg"}
+                                    or path.name in {"inter-latin.woff2", "Inter-OFL.txt"})
     if parts[:3] == ("workstreams", "OS02", "project-orchestrator"):
         return path.suffix in {".py", ".md", ".yaml", ".txt"}
     return (len(parts) == 3 and parts[0] == "workstreams" and parts[1] in WORKSTREAMS
@@ -94,7 +98,7 @@ def installation_lock(install_dir):
     marker = install_dir / "installation.json"
     if marker.is_symlink() or (not marker.exists()
                                and any(path.name != "setup.lock" for path in install_dir.iterdir())):
-        raise ValueError("Choose an empty or existing Project OS installation directory")
+        raise ValueError("Choose an empty or existing Orbit installation directory")
     with file_lock(install_dir / "setup.lock"):
         yield
 
@@ -135,7 +139,7 @@ def payload(source):
     required = {"setup.py", "project-os", "project_os/onboarding.py", "project_os/dashboard.py",
                 "workstreams/OS01/dashboard/index.html"}
     if not required <= selected.keys():
-        raise ValueError("The extracted Project OS distribution is incomplete")
+        raise ValueError("The extracted Orbit distribution is incomplete")
     return selected, payload_digest(selected)
 
 
@@ -162,48 +166,7 @@ def select_release(install_dir, digest):
     atomic_write(install_dir / "current", (digest + "\n").encode("ascii"), 0o600)
 
 
-def install(source, install_dir, *, select=True):
-    install_dir = install_dir.resolve(strict=True)
-    files, digest = payload(source)
-    marker = install_dir / "installation.json"
-    if is_link(marker):
-        raise ValueError("The installation record cannot be a symlink")
-    if marker.exists():
-        if json.loads(marker.read_text(encoding="utf-8")) != {"schema_version": 1, "toolkit": "project-os"}:
-            raise ValueError("The directory belongs to another installation")
-    else:
-        if any(path.name != "setup.lock" for path in install_dir.iterdir()):
-            raise ValueError("Choose an empty or existing Project OS installation directory")
-        atomic_write(marker, b'{"schema_version":1,"toolkit":"project-os"}\n', 0o600)
-    releases = managed_directory(install_dir / "releases")
-    target = releases / digest
-    if is_link(target):
-        raise ValueError("The installed release cannot be a symlink")
-    if not target.exists():
-        stage = Path(mkdtemp(prefix=".release-", dir=releases))
-        try:
-            for name, data in files.items():
-                path = stage / name
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_bytes(data)
-                path.chmod(0o755 if name in {"project-os", "setup.py"} else 0o644)
-            check_release(stage, digest)
-            stage.rename(target)
-        finally:
-            if stage.exists():
-                rmtree(stage)
-    else:
-        check_release(target, digest)
-    current_file = install_dir / "current"
-    current = None
-    if is_link(current_file):
-        raise ValueError("Unsafe current release pointer")
-    if current_file.exists():
-        current = current_file.read_text(encoding="utf-8").strip()
-    if not select:
-        return target, current != digest
-    atomic_write(install_dir / "setup.py", files["setup.py"], 0o700)
-    launcher = b"""#!/usr/bin/env python3
+LEGACY_WRAPPER = b"""#!/usr/bin/env python3
 import re
 import runpy
 import sys
@@ -220,7 +183,98 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(payload))
 runpy.run_module("project_os", run_name="__main__", alter_sys=True)
 """
-    atomic_write(install_dir / "project-os", launcher, 0o700)
+
+
+ORBIT_WRAPPER = LEGACY_WRAPPER.replace(b"Project OS", b"Orbit")
+
+
+def _launcher_matches(path, content):
+    from .local_updates import regular
+
+    try:
+        return regular(path, len(content)) == content
+    except (OSError, ValueError):
+        return False
+
+
+def _known_launcher(path, content):
+    return (_launcher_matches(path, content)
+            or (path.name == LEGACY_CLI and _launcher_matches(path, LEGACY_WRAPPER)))
+
+
+def preferred_launcher(directory, *, durable=False):
+    for name in (CLI, LEGACY_CLI):
+        path = directory / name
+        if ((not durable and not is_link(path) and path.is_file())
+                or (durable and _known_launcher(path, ORBIT_WRAPPER))):
+            return path
+    raise ValueError("No safe Orbit or compatible launcher in the selected directory")
+
+
+def launcher_files(install_dir, *, create=False):
+    from .lifecycle_archive import publish
+
+    wrappers = dict.fromkeys((CLI, LEGACY_CLI), ORBIT_WRAPPER)
+    if WINDOWS:
+        wrappers.update({name + ".cmd": f'@echo off\r\npython "%~dp0{name}" %*\r\n'.encode("ascii")
+                         for name in PYTHON_LAUNCHERS})
+    missing = []
+    for name, content in wrappers.items():
+        path = install_dir / name
+        if is_link(path) or (path.exists() and not _known_launcher(path, content)):
+            raise ValueError(f"The installation contains an unrelated or unsafe launcher: {name}")
+        if not path.exists():
+            missing.append((path, content))
+    if create:
+        for path, content in missing:
+            # Create exclusively so a concurrent unrelated file cannot be overwritten.
+            publish(path, content, mode=0o700)
+
+
+def install(source, install_dir, *, select=True):
+    install_dir = install_dir.resolve(strict=True)
+    files, digest = payload(source)
+    marker = install_dir / "installation.json"
+    if is_link(marker):
+        raise ValueError("The installation record cannot be a symlink")
+    if marker.exists():
+        if json.loads(marker.read_text(encoding="utf-8")) != {"schema_version": 1, "toolkit": "project-os"}:
+            raise ValueError("The directory belongs to another installation")
+    else:
+        if any(path.name != "setup.lock" for path in install_dir.iterdir()):
+            raise ValueError("Choose an empty or existing Orbit installation directory")
+        atomic_write(marker, b'{"schema_version":1,"toolkit":"project-os"}\n', 0o600)
+    if select:
+        launcher_files(install_dir)
+    releases = managed_directory(install_dir / "releases")
+    target = releases / digest
+    if is_link(target):
+        raise ValueError("The installed release cannot be a symlink")
+    if not target.exists():
+        stage = Path(mkdtemp(prefix=".release-", dir=releases))
+        try:
+            for name, data in files.items():
+                path = stage / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(data)
+                path.chmod(0o755 if name in PYTHON_LAUNCHERS or name == "setup.py" else 0o644)
+            check_release(stage, digest)
+            stage.rename(target)
+        finally:
+            if stage.exists():
+                rmtree(stage)
+    else:
+        check_release(target, digest)
+    current_file = install_dir / "current"
+    current = None
+    if is_link(current_file):
+        raise ValueError("Unsafe current release pointer")
+    if current_file.exists():
+        current = current_file.read_text(encoding="utf-8").strip()
+    if not select:
+        return target, current != digest
+    launcher_files(install_dir, create=True)
+    atomic_write(install_dir / "setup.py", files["setup.py"], 0o700)
     select_release(install_dir, digest)
     return target, current != digest
 
@@ -286,6 +340,7 @@ def parse(argv, default_install):
         source = parser.add_mutually_exclusive_group()
         source.add_argument("--directory", type=Path)
         source.add_argument("--disable", action="store_true")
+        source.add_argument("--archive", type=Path, help="Install one explicitly reviewed local ZIP")
         parser.add_argument("--sha256")
         parser.add_argument("--install-dir", type=Path, default=default_install)
         args = parser.parse_args(argv[1:])
@@ -296,6 +351,7 @@ def parse(argv, default_install):
         if args.action == "update" and args.sha256 is None:
             parser.error("update requires the reviewed --sha256")
         if (args.directory is not None and args.action != "source"
+                or args.archive is not None and args.action != "update"
                 or args.disable and (args.action not in {"source", "auto"} or args.sha256 is not None)
                 or args.sha256 is not None and args.action not in {"update", "auto"}
                 or args.release is not None and args.action not in {"verify", "rollback"}):
@@ -337,7 +393,7 @@ def agent_plans(workspace, install_dir):
     reviewer = next((plan for plan in chosen if plan != primary and (
         plan == "manual" or any(worker["installation"] == "detected" for worker in routes[plan]["workers"])
     )), None)
-    return {**settings, "launcher": str(install_dir / "project-os"),
+    return {**settings, "launcher": str(preferred_launcher(install_dir, durable=True)),
             "handoff": {"primary": routes.get(primary), "reviewer": routes.get(reviewer),
                         "authorization": "separate_approval_required"}}
 
@@ -391,7 +447,7 @@ def main(*, source, default_install=None, argv=None):
                 verify_release(installed)
                 result = local_updates.check(installed, strict=True)
             elif args.action == "update":
-                result = local_updates.install(installed, args.sha256)
+                result = local_updates.install(installed, args.sha256, archive=args.archive)
             elif args.action == "auto":
                 result = local_updates.automatic(installed, args.sha256, disable=args.disable)
             elif args.action == "source":
@@ -470,7 +526,7 @@ def main(*, source, default_install=None, argv=None):
         with installation_lock(install_dir):
             if hasattr(args, "action"):
                 if args.action == "open" and not (install_dir / "current").is_file():
-                    raise ValueError("Run Project OS setup for this workspace first")
+                    raise ValueError("Run Orbit setup for this workspace first")
                 if args.action == "open" and (install_dir / local_updates.AUTO_FILE).exists():
                     from .plan_settings import load
 
@@ -529,7 +585,7 @@ def main(*, source, default_install=None, argv=None):
         print(json.dumps(result, indent=2, sort_keys=True))
         return 0
     except (OSError, TypeError, ValueError, RuntimeError) as error:
-        print(f"project-os setup: {error}", file=sys.stderr)
+        print(f"orbit setup: {error}", file=sys.stderr)
         return 1
 
 

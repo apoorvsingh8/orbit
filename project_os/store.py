@@ -45,7 +45,7 @@ class Store:
             if self.directory.exists() and not self.events.is_dir():
                 require(not any(self.directory.iterdir()), "Existing project storage has unknown contents")
             self.events.mkdir(parents=True, exist_ok=True)
-        require(self.events.is_dir(), "No Project OS workspace at this path")
+        require(self.events.is_dir(), "No Orbit workspace at this path")
 
     def replay(self):
         state = new_state()

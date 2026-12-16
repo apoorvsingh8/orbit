@@ -1,6 +1,6 @@
 # Run a mission from one instruction
 
-A mission turns a written outcome and a local policy into an exact proposal. The policy supplies the output paths, acceptance rules, worker, provider, and repair limit. Project OS records the proposal's digest. An operator approves that digest before the service can dispatch it. The controller verifies each result before writing it to the workspace or making it available to dependent jobs.
+A mission turns a written outcome and a local policy into an exact proposal. The policy supplies the output paths, acceptance rules, worker, provider, and repair limit. Orbit records the proposal's digest. An operator approves that digest before the service can dispatch it. The controller verifies each result before writing it to the workspace or making it available to dependent jobs.
 
 ## Run the offline example
 
@@ -22,8 +22,8 @@ python3 -B examples/offline_mission.py --keep
 The temporary path is printed at the end. Set `workspace` to the `workspace/` directory inside that path to inspect the stored plan and final status from the checkout.
 
 ```sh
-python3 -B -m project_os --root "$workspace" mission show inventory-review
-python3 -B -m project_os --root "$workspace" mission list
+./orbit --root "$workspace" mission show inventory-review
+./orbit --root "$workspace" mission list
 ```
 
 With the default invocation, the script removes the workspace when it exits.
@@ -47,15 +47,15 @@ Use `codex-subscription` for the supported Codex route or `claude-subscription` 
 
 ## 2. Create and review the proposal
 
-The following commands show the task setup that the example performs, with `project-os` standing for the CLI launcher. The runnable script exercises the same CLI with a fresh root and its selected fixture provider. The sample policy file contains the default Codex fixture settings. Claude fixture mode supplies its own exact provider, model, and worker in the temporary workspace.
+The following commands show the task setup that the example performs from the toolkit checkout. The runnable script exercises the same CLI with a fresh root and its selected fixture provider. The sample policy file contains the default Codex fixture settings. Claude fixture mode supplies its own exact provider, model, and worker in the temporary workspace.
 
 ```sh
-project-os --root "$workspace" init workshop
-project-os --root "$workspace" agent register report-worker --capability reporting --scope reports
-project-os --root "$workspace" mission policy add inventory examples/inventory-policy.json
-project-os --root "$workspace" mission start inventory-review --policy inventory \
+./orbit --root "$workspace" init workshop
+./orbit --root "$workspace" agent register report-worker --capability reporting --scope reports
+./orbit --root "$workspace" mission policy add inventory examples/inventory-policy.json
+./orbit --root "$workspace" mission start inventory-review --policy inventory \
   'Summarize the workshop inventory for the shift lead. Produce the repair count first and use the verified count for the written brief.'
-project-os --root "$workspace" mission show inventory-review
+./orbit --root "$workspace" mission show inventory-review
 ```
 
 In `mission show`, find the proposal digest, the authored requirements in `plan.graph.requirements`, and both producer and verification tasks in `plan.graph.tasks`. The brief producer depends on the counts verification task. Each entry in `plan.jobs` names the selected worker, exact artifact path, checks, dependencies, and worker prompt. The per-turn estimate and repair limit are part of the approved plan.
@@ -67,11 +67,11 @@ For a one-off specification, `mission add SPEC.json` accepts the policy fields t
 Use the digest returned by `mission start` or displayed by `mission show`, and select a future UTC expiration. The offline script first tries a different digest, verifies that the CLI rejects it, and verifies that an execute tick starts nothing while approval is missing.
 
 ```sh
-project-os --root "$workspace" mission approve inventory-review \
+./orbit --root "$workspace" mission approve inventory-review \
   --digest "$digest" --expires "$expires"
-project-os --root "$workspace" service tick
-project-os --root "$workspace" service tick --mode execute
-project-os --root "$workspace" mission list
+./orbit --root "$workspace" service tick
+./orbit --root "$workspace" service tick --mode execute
+./orbit --root "$workspace" mission list
 ```
 
 A plain tick is monitor-only. With the fixture isolated, the script repeats execute ticks until both jobs finish. Outside the tutorial, a workspace configured for execution can use `service run --mode execute` to keep advancing approved work. Prefer `mission list` for statuses, attempt checks, and publication receipts. Use `mission show` locally when you need the full plan and prompts.

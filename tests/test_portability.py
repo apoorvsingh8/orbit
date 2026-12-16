@@ -122,6 +122,8 @@ class PortabilityTests(unittest.TestCase):
             self.assertTrue({"docs/first-workflow.md", "docs/integrations.md", "docs/native-sessions.md",
                              "docs/v17-repository.md", "docs/v17-quality.md", "workstreams/OS05/INTELLIGENCE-v17.md"}
                             .issubset(package.namelist()))
+            self.assertTrue({"orbit", "project-os", "orbit.cmd", "project-os.cmd"}.issubset(package.namelist()))
+            self.assertTrue(package.getinfo("orbit").external_attr >> 16 & 0o100)
             package.extractall(source)
         workspace = self.fixture / "Démonstration's workspace"
         workspace.mkdir()
@@ -142,10 +144,13 @@ class PortabilityTests(unittest.TestCase):
         self.assertEqual(original.read_text(encoding="utf-8"), "An existing project\n")
         self.assertEqual(receipt["first_workflow"]["guide"], "docs/first-workflow.md")
         setup = install / "setup.py"
-        launcher = install / "project-os"
+        launcher = install / "orbit"
+        if os.name == "nt":
+            self.assertIn(b'python "%~dp0orbit"', (install / "orbit.cmd").read_bytes())
+            self.assertIn(b'python "%~dp0project-os"', (install / "project-os.cmd").read_bytes())
         command = {"action": "lifecycle.templates.apply", "request_id": "platform-template",
                    "payload": {"template": "software"}}
-        result = self.cli(install / "project-os", "--root", workspace, "command",
+        result = self.cli(launcher, "--root", workspace, "command",
                           input=json.dumps(command))
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["result"]["status"], "created")

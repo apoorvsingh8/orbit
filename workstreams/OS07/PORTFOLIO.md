@@ -1,8 +1,8 @@
 # Portfolio governance
 
-Run portfolio commands against an initialized anchor workspace. Enroll each member with `project-os --root WORKSPACE projects add MEMBER_ID MEMBER_WORKSPACE`. The anchor pins the identity of each member. Portfolio commands use enrolled IDs and exact plan references. Member data stays in its workspace.
+Run portfolio commands against an initialized anchor workspace. Enroll each member with `orbit --root WORKSPACE projects add MEMBER_ID MEMBER_WORKSPACE`. The anchor pins the identity of each member. Portfolio commands use enrolled IDs and exact plan references. Member data stays in its workspace.
 
-Use the existing command envelope with `project-os --root WORKSPACE command` or the local dashboard's `POST /api/commands`. Each node reference contains `project`, `plan`, `job` and the exact plan `digest`.
+Use the existing command envelope with `orbit --root WORKSPACE command` or the local dashboard's `POST /api/commands`. Each node reference contains `project`, `plan`, `job` and the exact plan `digest`.
 
 | Action | Payload and purpose |
 | --- | --- |
@@ -27,7 +27,7 @@ For explicit route selection, use the routed lease ID as the local governance ru
 The existing monitor remains read-only by default. To add scoped actions, set `portfolio.remote` from the local command transport with `enabled: true`, a separate high-entropy bearer SHA-256 as `token_digest`, a future `expires`, explicit `projects`, and the allowed subset of `actions`. Keep the bearer itself in the trusted client. Start a separate listener with a certificate trusted by that client and the explicit private addresses of the listening interface and allowed peers.
 
 ```sh
-project-os remote-monitor serve --portfolio-actions --root WORKSPACE \
+orbit remote-monitor serve --portfolio-actions --root WORKSPACE \
   --bind PRIVATE_IP --peer TRUSTED_CLIENT_IP --port 8943 --cert CERT_FILE --key KEY_FILE
 ```
 

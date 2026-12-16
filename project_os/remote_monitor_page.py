@@ -1,17 +1,37 @@
 """Static assets for the isolated mobile monitor."""
 
+from pathlib import Path
+
+
+DASHBOARD_ASSETS = Path(__file__).resolve().parents[1] / "workstreams/OS01/dashboard"
+
 HTML = b"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Project OS monitor</title>
+<title>Orbit Monitor by Keel Labs</title>
+<link rel="icon" href="/orbit.svg" type="image/svg+xml">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#080A0D">
+<script src="/theme.js"></script>
+<link rel="stylesheet" href="/keel-theme.css">
 <link rel="stylesheet" href="/monitor.css">
 <script src="/monitor.js" defer></script>
 </head>
 <body>
 <main>
-<header><p class="eyebrow">Project OS</p><h1>Project monitor</h1></header>
+<header>
+  <div class="masthead">
+    <div class="brand"><img src="/orbit.svg" width="36" height="36" alt="">
+      <span class="brand-type"><strong>Orbit</strong><small><img src="/keel.svg" width="15" height="15" alt="">by Keel Labs</small></span>
+    </div>
+    <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to light mode">
+      <span class="theme-icon" aria-hidden="true"></span><span class="theme-label">Light</span>
+    </button>
+  </div>
+  <h1>Project monitor</h1>
+</header>
 <form id="unlock" autocomplete="off">
   <label for="token">Monitoring token</label>
   <input id="token" type="password" required autocomplete="off" spellcheck="false">
@@ -35,24 +55,35 @@ HTML = b"""<!doctype html>
 </html>
 """
 
-CSS = b"""html { color-scheme: light dark; font: 1rem system-ui, sans-serif; }
-body { margin: 0; background: light-dark(#eff4f3, #121e22); color: light-dark(#102a2a, #e4f6ed); }
-main { margin: 0 auto; max-width: 38rem; padding: clamp(1rem, 5vw, 2rem); }
-header { border-bottom: 1px solid #5c8178; margin-bottom: 1.6rem; }
-.eyebrow { font-size: .9rem; font-weight: 650; }
-h1 { margin-top: .3rem; font-size: clamp(1.65rem, 6vw, 2.5rem); }
-form { display: grid; gap: .7rem; max-width: 28rem; }
-label { font-weight: 650; }
-input, button { font: inherit; border-radius: .5rem; padding: .75rem; min-height: 44px; box-sizing: border-box; }
-input { width: 100%; border: 1px solid #5c8178; }
-button { background: #286a55; color: #fff; border: 1px solid transparent; cursor: pointer; }
-button:focus-visible, input:focus-visible { outline: 3px solid #7daab5; outline-offset: 2px; }
-.heading { display: flex; justify-content: space-between; align-items: center; gap: .6rem; }
-h2 { overflow-wrap: anywhere; }
-dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .65rem; }
-dl div { border: 1px solid #5c8178; border-radius: .65rem; padding: .75rem; }
-dt { font-size: .9rem; }
-dd { margin: .35rem 0 0; font-size: 1.3rem; font-weight: 650; }
+CSS = b"""* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; color: var(--ink); background: var(--ambient), var(--base); }
+main { max-width: 40rem; margin: 0 auto; padding: clamp(1rem, 5vw, 2rem); }
+header { border-bottom: 1px solid var(--line); margin-bottom: 1.35rem; }
+.masthead { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.brand { display: flex; align-items: center; gap: 6px; }
+.brand img { flex: none; }
+.brand-type { display: grid; gap: 2px; line-height: 1; }
+.brand strong { font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
+.brand small { display: flex; align-items: center; gap: 1px; color: var(--muted); font-size: 12px; }
+h1 { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -.025em; margin: 24px 0 16px; }
+form { display: grid; gap: .65rem; max-width: 28rem; }
+label { font-weight: 600; }
+input, button { font: inherit; border-radius: 8px; padding: 10px 14px; min-height: 44px; }
+input { width: 100%; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); }
+button { background: var(--primary); color: var(--on-primary); border: 1px solid transparent; cursor: pointer; font-weight: 650; border-radius: 999px; }
+button:hover { background: var(--primary-hover); }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+.theme-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 7px; background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
+.theme-toggle:hover { background: var(--surface-hover); }
+.theme-icon { width: 13px; height: 13px; border: 2px solid currentColor; border-radius: 50%; }
+[data-theme="light"] .theme-icon { border-width: 0; box-shadow: inset 5px -2px currentColor; }
+#message { color: var(--muted); line-height: 1.625; }
+.heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; }
+h2 { overflow-wrap: anywhere; font-size: 16px; font-weight: 500; }
+dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 12px; }
+dl div { border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; background: var(--surface); box-shadow: var(--shadow-card); }
+dt { font-size: 12px; color: var(--muted); }
+dd { margin: .35rem 0 0; font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
 [hidden] { display: none !important; }
 """
 
@@ -129,3 +160,12 @@ ASSETS = {
     "/monitor.css": ("text/css; charset=utf-8", CSS),
     "/monitor.js": ("application/javascript; charset=utf-8", SCRIPT),
 }
+
+for _asset, _media_type in {
+    "orbit.svg": "image/svg+xml",
+    "keel.svg": "image/svg+xml",
+    "inter-latin.woff2": "font/woff2",
+    "keel-theme.css": "text/css; charset=utf-8",
+    "theme.js": "application/javascript; charset=utf-8",
+}.items():
+    ASSETS[f"/{_asset}"] = (_media_type, (DASHBOARD_ASSETS / _asset).read_bytes())

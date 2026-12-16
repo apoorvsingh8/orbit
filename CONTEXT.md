@@ -1,6 +1,6 @@
-# Project OS contributor context
+# Orbit contributor context
 
-The `project-os` checkout launcher and `python3 -m project_os` share the same CLI. Installations run from a checkout, including the bundled dashboard assets and optional agent skill. Use Python 3.10 or later. The Windows scope is foreground setup and the local console. Background monitoring and isolated execution use POSIX mechanisms. The optional login service uses macOS launchd.
+The primary `orbit` launcher, legacy `project-os` launcher, and `python3 -m project_os` share the same CLI. Installations include the bundled dashboard assets and optional agent skills. Use Python 3.10 or later. The Windows scope is foreground setup and the local console. Background monitoring and isolated execution use POSIX mechanisms. The optional login service uses macOS launchd.
 
 - `project_os/` contains command routing, durable workspace state, queue and mission integration, and the dashboard server.
 - `workstreams/OS01/dashboard/` contains the static browser client. `workstreams/OS02/project-orchestrator/` contains the optional agent skill, workspace templates and macOS monitor manager.

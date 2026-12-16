@@ -25,7 +25,7 @@ def _git(root, *args):
                GIT_LITERAL_PATHSPECS="1", GIT_ALLOW_PROTOCOL="file", LC_ALL="C")
     cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
            "-c", "core.autocrlf=false", "-c", "commit.gpgSign=false",
-           "-c", "user.name=Project OS", "-c", "user.email=project-os@localhost",
+           "-c", "user.name=Orbit by Keel Labs", "-c", "user.email=orbit@localhost",
            "-C", str(root), *args]
     result = subprocess.run(cmd, env=env, capture_output=True, stdin=subprocess.DEVNULL, timeout=45)
     require(result.returncode == 0, f"Repository {args[0]} refused or conflicted")
@@ -216,13 +216,13 @@ def _commit(tree, row):
         if data is not None:
             before = _line(tree, "ls-tree", row["base"], "--", path)[:6] or "100644"
             require(_line(tree, "ls-tree", snapshot, "--", path)[:6] == before, "Mode changed")
-    commit = _line(tree, "commit-tree", snapshot, "-p", row["base"], "-m", "Project OS " + row["id"])
+    commit = _line(tree, "commit-tree", snapshot, "-p", row["base"], "-m", "Orbit " + row["id"])
     _git(tree, "update-ref", "HEAD", commit, row["base"])
     return commit
 
 
 def _pr(row):
-    return dict(title="Project OS " + row["id"], head=row["branch"], base=row["target"],
+    return dict(title="Orbit " + row["id"], head=row["branch"], base=row["target"],
                 digest=row["digest"], commit=row.get("commit"),
                 body="Reviewed paths:\n" + "\n".join("- " + p for p in row["paths"]))
 
@@ -439,7 +439,7 @@ def _dispatch(root, folder, action, p):
             current = row["commit"]
             _baseline(root, row, current)
             commit = _line(root, "commit-tree", row["base"] + "^{tree}", "-p", current,
-                           "-m", "Roll back Project OS " + key)
+                           "-m", "Roll back Orbit " + key)
             row.update(status="rolling_back", rollback_commit=commit)
             save()
         else:

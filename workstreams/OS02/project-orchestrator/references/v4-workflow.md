@@ -1,13 +1,13 @@
-# Project OS v0.4 missions and background sync
+# Orbit missions and background sync
 
 ## Start a mission from one instruction
 
 Use a workspace with an approved scope, exact artifact paths and acceptance checks, eligible workers, and existing provider authorization. Use a named policy to reuse those constraints across requests.
 
 ```sh
-project-os --root WORKSPACE mission policy add POLICY POLICY.json
-project-os --root WORKSPACE mission start MISSION --policy POLICY 'Founder instruction'
-project-os --root WORKSPACE mission show MISSION
+orbit --root WORKSPACE mission policy add POLICY POLICY.json
+orbit --root WORKSPACE mission start MISSION --policy POLICY 'Founder instruction'
+orbit --root WORKSPACE mission show MISSION
 ```
 
 Check the generated requirements, job dependencies, authorized paths, expected artifacts, acceptance tests, provider and model, worker grants, budget, and finite repair allowance. If using a fully specified request, run `mission add SPEC.json` in that workspace. Either intake path returns the proposal for approval.
@@ -16,7 +16,7 @@ When authorized to approve its exact digest, use `mission approve MISSION --dige
 
 ## Keep the monitor and its observation source running
 
-The per-user macOS service owns the timed Project OS monitor. Configure an explicitly authorized, verified metadata source in the selected workspace according to the checkout's host-sync contract. Use the trusted absolute provider executable and socket when the verified source requires them. The monitor inherits this workspace configuration on a cold start. Read `host-sync targets` and `host-sync status` before activation to inspect which threads are registered and how old their last samples are. A provider with its own app-server runtime stays identified as that source.
+The per-user macOS service owns the timed Orbit monitor. Configure an explicitly authorized, verified metadata source in the selected workspace according to the checkout's host-sync contract. Use the trusted absolute provider executable and socket when the verified source requires them. The monitor inherits this workspace configuration on a cold start. Read `host-sync targets` and `host-sync status` before activation to inspect which threads are registered and how old their last samples are. A provider with its own app-server runtime stays identified as that source.
 
 For a verified Desktop endpoint, require a fresh monitor tick and a new Desktop sample for every registered thread during activation. Keep the previous executable and its checkout until acceptance. For the existing project, preserve any alternate definition directory by passing the same `--agents-dir` before the subcommand.
 

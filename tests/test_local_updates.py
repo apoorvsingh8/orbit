@@ -55,6 +55,21 @@ class LocalUpdateTests(unittest.TestCase):
         )
         return json.loads(result)
 
+    def test_explicit_archive_update_does_not_require_a_channel(self):
+        candidate = self.candidate()
+        archive = self.channel / "candidate.zip"
+        preserved_alias = (self.installed / "project-os").read_bytes()
+        self.assertIn("approved SHA-256", self.installation(
+            "update", "--archive", str(archive), "--sha256", "f" * 64, success=False,
+        ))
+        self.assertEqual(onboarding.verify_release(self.installed), self.original)
+        result = self.installation("update", "--archive", str(archive), "--sha256", candidate["sha256"])
+        self.assertEqual(result["previous"], self.original)
+        self.assertEqual(result["release"], candidate["release"])
+        self.assertEqual(self.installation("check")["status"], "disabled")
+        self.assertEqual((self.installed / "project-os").read_bytes(), preserved_alias)
+        self.assertEqual(onboarding.preferred_launcher(self.installed, durable=True), self.installed / "orbit")
+
     def test_opt_in_verify_activate_preserve_on_repeat_and_rollback(self):
         self.assertEqual(self.installation("check")["status"], "disabled")
         candidate = self.candidate()

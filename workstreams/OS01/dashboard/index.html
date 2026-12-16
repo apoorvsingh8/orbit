@@ -3,8 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <title>Project OS</title>
+  <meta name="color-scheme" content="dark light">
+  <title>Orbit by Keel Labs</title>
+  <meta name="theme-color" content="#080A0D">
+  <link rel="icon" href="./orbit.svg" type="image/svg+xml">
+  <script src="./theme.js"></script>
+  <link rel="stylesheet" href="./keel-theme.css">
   <link rel="stylesheet" href="./styles.css">
   <script src="./missions.js" defer></script>
   <script src="./desktop.js" defer></script>
@@ -21,7 +25,10 @@
 <body>
   <a href="#main" class="skip">Skip to content</a>
   <aside class="sidebar">
-    <div class="brand"><span class="mark" aria-hidden="true">◈</span><span>Project OS</span></div>
+    <a class="brand" href="#workspace">
+      <img src="./orbit.svg" width="36" height="36" alt="">
+      <span class="brand-type"><strong>Orbit</strong><small><img src="./keel.svg" width="15" height="15" alt="">by Keel Labs</small></span>
+    </a>
     <button id="mobile-nav-toggle" type="button" aria-controls="primary-nav" aria-expanded="false">Menu</button>
     <nav id="primary-nav" aria-label="Dashboard">
       <a href="#workspace" aria-current="page">Workspace</a>
@@ -62,7 +69,13 @@
         </label>
         <span class="workspace" id="workspace">Workspace</span>
       </div>
-      <div class="top-actions"><span id="connection" role="status">Connecting…</span><button id="refresh" type="button">Refresh</button></div>
+      <div class="top-actions">
+        <span id="connection" role="status">Connecting…</span>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Switch to light mode">
+          <span class="theme-icon" aria-hidden="true"></span><span class="theme-label">Light</span>
+        </button>
+        <button id="refresh" type="button">Refresh</button>
+      </div>
     </header>
     <div class="content">
       <p id="error" class="notice" role="alert" hidden></p>

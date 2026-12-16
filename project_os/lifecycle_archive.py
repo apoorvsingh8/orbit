@@ -103,7 +103,7 @@ def snapshot(root):
     return state["project"]["id"], file_bytes
 
 
-def publish(path, data):
+def publish(path, data, *, mode=0o600):
     """Publish bytes exclusively, preserving an existing destination."""
     with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".lifecycle-", delete=False) as stream:
         temporary = Path(stream.name)
@@ -112,6 +112,7 @@ def publish(path, data):
             stream.flush()
             os.fsync(stream.fileno())
             stream.close()
+            temporary.chmod(mode)
             os.link(temporary, path)
         finally:
             temporary.unlink(missing_ok=True)
@@ -127,7 +128,7 @@ def write_zip(output, files):
                     member(name)
                     entry = ZipInfo(name)
                     entry.create_system = 3
-                    entry.external_attr = (0o100000 | (0o755 if name in {"setup.py", "project-os"} else 0o600)) << 16
+                    entry.external_attr = (0o100000 | (0o755 if name in {"setup.py", "orbit", "project-os"} else 0o600)) << 16
                     entry.compress_type = ZIP_DEFLATED
                     bundle.writestr(entry, data, compresslevel=9)
             stream.flush()

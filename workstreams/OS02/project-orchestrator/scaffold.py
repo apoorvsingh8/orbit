@@ -1,4 +1,4 @@
-"""Install and inspect the portable Project OS workspace scaffold."""
+"""Install and inspect the portable Orbit workspace scaffold."""
 
 from __future__ import annotations
 

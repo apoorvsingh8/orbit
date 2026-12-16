@@ -10,7 +10,7 @@ Use a TLS certificate whose DNS name or IP address matches the link you will ope
 
 ## Enable a bearer for this workspace
 
-Generate a dedicated random token in your password manager or locally in an owner-only file. Give the phone the token through the password manager. Pass only its SHA-256 hex digest to Project OS. Use a short expiry and a different token for each workspace.
+Generate a dedicated random token in your password manager or locally in an owner-only file. Give the phone the token through the password manager. Pass only its SHA-256 hex digest to Orbit. Use a short expiry and a different token for each workspace.
 
 For example, run the following to create an owner-only file and print its digest. Replace the file path with the location you intend to use. The command refuses to overwrite an existing file.
 
@@ -32,7 +32,7 @@ PY
 From the locally installed toolkit send the digest and a future UTC expiry using the normal command interface.
 
 ```sh
-./project-os --root "/path/to/workspace" command <<'JSON'
+./orbit --root "/path/to/workspace" command <<'JSON'
 {"action":"governance.monitor","request_id":"enable-mobile-1","payload":{
   "enabled":true,
   "token_digest":"REPLACE_WITH_64_HEX_DIGEST",
@@ -47,7 +47,7 @@ Run the listener in the foreground from the toolkit. Replace the addresses, DNS 
 
 ```sh
 cd "$HOME/.local/share/project-os"
-./project-os remote-monitor serve \
+./orbit remote-monitor serve \
   --root "/path/to/workspace" \
   --bind 100.64.0.10 --peer 100.64.0.11 \
   --host monitor.example.test --port 8843 \
@@ -64,4 +64,4 @@ The dedicated listener exposes the mobile page and `GET /api/monitor`. It accept
 
 Use a second private listener for management actions. Generate a distinct bearer and configure it locally with `portfolio.remote` through commands/v1. Its `enabled`, `token_digest`, `expires`, `projects`, and `actions` fields bind one digest to exact project IDs and allowed operations. Use `{"enabled":false}` to revoke access. The status API returns references and fingerprints without exposing question text or an unrestricted project view.
 
-Start a separate port with `project-os remote-monitor serve --portfolio-actions`, using the same `--root`, `--bind`, `--peer`, `--host`, `--cert`, and `--key` options as above. The management server accepts `GET /api/portfolio` and JSON POST requests to `/api/portfolio/approve`, `/api/portfolio/answer`, and `/api/portfolio/acknowledge`. Send the management bearer in `Authorization: Bearer TOKEN`. Each POST takes `{project, request_id, payload}`. Approval requires `{id, fingerprint, expires}`, an answer requires `{id, question_sha256, answer}`, and acknowledgment requires `{id}`. Review the bound question or request through the authorized workspace before sending an action. Retry an interrupted request with the same ID and body so the local portfolio journal can distinguish a replay from a different request.
+Start a separate port with `./orbit remote-monitor serve --portfolio-actions`, using the same `--root`, `--bind`, `--peer`, `--host`, `--cert`, and `--key` options as above. The management server accepts `GET /api/portfolio` and JSON POST requests to `/api/portfolio/approve`, `/api/portfolio/answer`, and `/api/portfolio/acknowledge`. Send the management bearer in `Authorization: Bearer TOKEN`. Each POST takes `{project, request_id, payload}`. Approval requires `{id, fingerprint, expires}`, an answer requires `{id, question_sha256, answer}`, and acknowledgment requires `{id}`. Review the bound question or request through the authorized workspace before sending an action. Retry an interrupted request with the same ID and body so the local portfolio journal can distinguish a replay from a different request.

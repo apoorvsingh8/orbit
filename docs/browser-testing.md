@@ -5,7 +5,7 @@ Use an existing browser and the project's documented development or preview comm
 ## Copy into Codex or Claude Code
 
 ```text
-Read docs/browser-testing.md in the active Project OS toolkit. Use the existing browser in this session to verify [URL or app route] for [acceptance criteria]. Use synthetic data. Check the requested desktop and mobile viewports and both orientations where relevant. Exercise the workflow, check its outcome after reload, and capture a screenshot of each important state. Report measured viewport dimensions, browser and version, steps, expected and observed results, and evidence paths. If direct browser access is unavailable, provide the manual steps and mark the browser checks pending. Keep this run to testing and evidence.
+Read docs/browser-testing.md in the active Orbit toolkit. Use the existing browser in this session to verify [URL or app route] for [acceptance criteria]. Use synthetic data. Check the requested desktop and mobile viewports and both orientations where relevant. Exercise the workflow, check its outcome after reload, and capture a screenshot of each important state. Report measured viewport dimensions, browser and version, steps, expected and observed results, and evidence paths. If direct browser access is unavailable, provide the manual steps and mark the browser checks pending. Keep this run to testing and evidence.
 ```
 
 Paste it into the selected project in Codex or into Claude Code in the same project. If the project-local skill is selected, it can locate the bundled guide from the durable setup receipt or `PROJECT-OS.md`.

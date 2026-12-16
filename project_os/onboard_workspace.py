@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 
 from .model import identifier
+from .onboarding import preferred_launcher
 from .portability import WINDOWS, is_link, python_command
 
 
@@ -33,11 +34,12 @@ def _selection(root: str | Path, toolkit: str | Path | None) -> tuple[Path, Path
         raise WorkspaceSetupError("the workspace root cannot be a symlink")
     workspace = requested.resolve()
     installed = Path(toolkit or TOOLKIT).expanduser().resolve(strict=True)
-    launcher = installed / "project-os"
     if any(ord(character) < 32 or ord(character) == 127 for character in str(workspace) + str(installed)):
         raise WorkspaceSetupError("workspace and toolkit paths cannot contain control characters")
-    if not launcher.is_file():
-        raise WorkspaceSetupError("the selected toolkit has no project-os launcher")
+    try:
+        preferred_launcher(installed)
+    except ValueError as error:
+        raise WorkspaceSetupError(str(error)) from None
     if workspace.is_relative_to(installed) or installed.is_relative_to(workspace):
         raise WorkspaceSetupError("keep the workspace separate from the toolkit installation")
 
@@ -89,18 +91,21 @@ def _json_command(script: Path, *args: str) -> dict:
 
 def _durable_launcher(installed: Path) -> Path:
     """Use the stable wrapper when the caller passed its active release payload."""
+    local = preferred_launcher(installed)
     if installed.parent.name != "releases" or not re.fullmatch(r"[0-9a-f]{64}", installed.name):
-        return installed / "project-os"
+        return local
     base = installed.parent.parent
     record = base / "installation.json"
     pointer = base / "current"
-    launcher = base / "project-os"
-    if any(path.is_symlink() or not path.is_file() for path in (record, pointer, launcher)):
-        return installed / "project-os"
+    if any(is_link(path) or not path.is_file() for path in (record, pointer)):
+        return local
     if (json.loads(record.read_text(encoding="utf-8")) == {"schema_version": 1, "toolkit": "project-os"}
             and pointer.read_text(encoding="utf-8").strip() == installed.name):
-        return launcher
-    return installed / "project-os"
+        try:
+            return preferred_launcher(base, durable=True)
+        except ValueError:
+            pass
+    return local
 
 
 def _routing(workspace: Path, launcher: Path) -> dict[str, str]:
@@ -117,7 +122,7 @@ def _routing(workspace: Path, launcher: Path) -> dict[str, str]:
             f'--install-dir {shlex.quote(str(launcher.parent))}\n'
         )
 
-    content = f"""# Project OS routing
+    content = f"""# Orbit by Keel Labs routing
 
 Use the installed toolkit and this workspace. Read `AGENTS.md` and `CONTEXT.md` when present.
 
@@ -141,7 +146,7 @@ workspace root. If a selected host is unavailable, review another selected plan 
 before changing routes. For mixed plans, use the preferred plan only as a recommendation.
 
 Plan settings do not grant account access, choose a model, approve work, or enable execution.
-Confirm the exact provider, model, scope, and approval through the normal Project OS workflow
+Confirm the exact provider, model, scope, and approval through the normal Orbit workflow
 before starting a worker. Use monitor mode when no worker route has been agreed.
 """.encode("utf-8")
     if WINDOWS:
