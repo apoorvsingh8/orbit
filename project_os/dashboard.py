@@ -93,6 +93,12 @@ def create_server(root, port, *, settings_writes=False):
     stream_slots = BoundedSemaphore(8)
 
     class Handler(BaseHTTPRequestHandler):
+        def log_request(self, code="-", size="-"):
+            if unquote(self.path.partition("?")[0]).endswith("/api/deep-link"):
+                self.log_message("dashboard link request %s %s", str(code), str(size))
+            else:
+                super().log_request(code, size)
+
         def send(self, code, payload, content_type):
             self.send_response(code)
             self.send_header("Content-Type", content_type)
@@ -228,6 +234,19 @@ def create_server(root, port, *, settings_writes=False):
                         raise SettingsError(400, "Use a single project query parameter")
                     data = commands.console(root, arguments["project"][0] if arguments else None)
                     self.send_json(200, {**data, "writable": settings.token is not None, "csrf_token": settings.token})
+                    return
+                if path == "/api/deep-link":
+                    from .deep_links import LinkError, query_target
+
+                    if not re.fullmatch(r"/api/deep-link\?[^\s#]+", self.requestline.split()[1]):
+                        raise SettingsError(400, "Invalid dashboard link")
+                    _check_origin(self.headers, origin, required=False)
+                    try:
+                        target = query_target(root, parsed.query)
+                    except LinkError as error:
+                        self.send_json(error.status, {"error": error.code, "message": str(error)})
+                    else:
+                        self.send_json(200, target)
                     return
                 if path == "/api/events":
                     self.stream_events(parsed.query, origin)

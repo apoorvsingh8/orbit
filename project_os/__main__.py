@@ -33,6 +33,18 @@ def parser():
     command.add_parser("command", help="Read one versioned command as JSON on stdin")
     console = command.add_parser("console", help="Read the versioned project console")
     console.add_argument("--project", help="Select an enrolled project by ID")
+    from .deep_links import KINDS
+
+    link = command.add_parser("link", help="Get a verified local dashboard link for a project item")
+    link.add_argument("kind", choices=tuple(KINDS))
+    link.add_argument("id", nargs="?", help="Item ID. Omit for onboarding.")
+    link.add_argument("--parent", help="Plan or workflow ID for a scoped item")
+    link.add_argument("--project", help="Select an enrolled project by ID")
+    link.add_argument("--install-dir", help="Use an existing custom Orbit installation")
+    link.add_argument("--port", type=int, default=8765, help="Preferred port when starting a dashboard")
+    link.add_argument("--no-start", action="store_true", help="Require an already running dashboard")
+    link.add_argument("--json", action="store_true", help="Print machine-readable link metadata")
+
     command.add_parser("remote-monitor", add_help=False, help="Serve a dedicated read-only HTTPS monitor")
 
     for name in ("init", "adopt"):
@@ -323,6 +335,24 @@ def main():
                 code, reply = error.status, failure(error)
             print(encode(reply), end="")
             return int(code >= 400)
+        if args.command == "link":
+            from .deep_links import LinkError, create
+
+            try:
+                link = create(args.root, args.kind, args.id, parent=args.parent, project=args.project,
+                              install_dir=args.install_dir, port=args.port, start=not args.no_start)
+            except LinkError as error:
+                if args.json:
+                    print(encode({"schema_version": 1, "error": {"code": error.code, "message": str(error)}}),
+                          end="")
+                else:
+                    print(f"orbit: {error}", file=sys.stderr)
+                return 1
+            if args.json:
+                print(encode(link), end="")
+            else:
+                print(link["markdown"])
+            return 0
         if args.command == "dashboard" and not args.json:
             serve(Path(args.root).resolve(strict=True), args.port)
             return 0

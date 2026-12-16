@@ -1,10 +1,10 @@
 # Start with Orbit by Keel Labs
 
-> Set up Orbit from this ZIP for my project.
+> Set up Orbit for the project I already have open. Use the Orbit ZIP I provide, or download the default-branch ZIP from https://github.com/apoorvsingh8/orbit. Read START-HERE.md. Ask for my project folder and coding tools if you need them. Preserve existing project files and Orbit setup. Show me one safe next step and how to open my workspace locally. Pause before editing project files, signing in, or running a managed worker.
 
-Give the Orbit ZIP you received and this prompt to your coding agent. If it cannot access archives, extract the ZIP into a fresh folder separate from your project, open that folder in the agent, and use the same prompt.
+Paste the prompt into your current project conversation in Codex, Claude Code, or another coding agent. Give it the Orbit ZIP if you have one. If the agent needs an extracted copy, unpack it into a fresh folder separate from your project and tell the agent both paths.
 
-Orbit installs under your user account. The selected project and its data stay in a separate workspace. Use Python 3.10 or later to open the local dashboard. Windows uses the foreground launcher. [Setup details](docs/onboarding.md) · [Platform instructions](workstreams/OS02/PORTABILITY.md)
+Orbit installs under your user account. The selected project and its data stay in a separate workspace. Use Python 3.10 or later to open the local dashboard. Windows uses the foreground launcher. [First ten minutes](docs/quickstart.md) · [Setup details](docs/onboarding.md) · [Platform instructions](workstreams/OS02/PORTABILITY.md)
 
 ## For the coding agent
 
@@ -14,8 +14,8 @@ Orbit installs under your user account. The selected project and its data stay i
    - **Which coding tools or plans do you already use?** Select any of Codex, Claude Code, local Ollama, local LM Studio, or other/manual. Choose none by itself for dashboard and manual task tracking.
    - **Optional when more than one backend is selected.** Which worker should Orbit suggest first? Leave the preference empty if the user has none.
 3. Confirm the intended workspace when the path is ambiguous. Run `python3 setup.py --workspace PATH --plans CHOICES` with the explicit choices, or use `python` on Windows. Reuse the installed toolkit when one already exists. For an explicitly requested upgrade, use the [upgrade commands](#upgrade-an-existing-installation) to select the reviewed archive and preserve the workspace identity and records.
-4. Check the installer result and verify the dashboard is serving on loopback. If setup already opened the browser, leave that page open. Otherwise open the reported URL if you can, or give it to the user. Share the workspace path, how to reopen the dashboard, and any selected tool that needs attention.
-5. If the user asks to start work, follow [the first workflow](docs/first-workflow.md) with their actual task and agreed evidence. For a new project that needs a reusable starting brief, use `--template general`, `software`, `research`, or `team` when running setup.
+4. Check the installer result, including the workspace path, project ID and `install_dir`. If a selected tool needs attention, report its status. Leave an already-open dashboard tab in place. Otherwise open the reported loopback URL or give the user the URL or foreground command. Offer the [optional walkthrough](docs/onboarding.md#guided-setup) if they want help in the browser.
+5. Return to the user's original conversation with one next step. If asked to plan work, follow [the first workflow](docs/first-workflow.md) with the actual task. Present its exact scope before acting. For a new project that needs a reusable starting brief, use `--template general`, `software`, `research`, or `team` when running setup.
 
 For testing with Codex or Claude Code, use the [browser guide](docs/browser-testing.md) or [iOS Simulator guide](docs/ios-simulator-testing.md). Each includes a prompt to copy and instructions for recording evidence.
 

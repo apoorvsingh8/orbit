@@ -36,11 +36,12 @@ HTML = b"""<!doctype html>
 <form id="unlock" autocomplete="off">
   <label for="token">Monitoring token</label>
   <input id="token" type="password" required autocomplete="off" spellcheck="false">
-  <button type="submit">Connect</button>
+  <button id="connect" type="submit">Connect</button>
 </form>
 <p id="message" role="status"></p>
 <section id="snapshot" hidden>
-  <div class="heading"><h2 id="project"></h2><button id="disconnect" type="button" class="secondary-button">Disconnect</button></div>
+  <div class="heading"><div><h2 id="project" tabindex="-1"></h2><p id="updated" class="monitor-updated"></p></div>
+    <button id="disconnect" type="button" class="secondary-button">Disconnect</button></div>
   <dl>
     <div><dt>Mode</dt><dd id="mode"></dd></div>
     <div><dt>Pending approvals</dt><dd id="approvals"></dd></div>
@@ -80,7 +81,11 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--focus); out
 .theme-toggle:hover { background: var(--surface-hover); }
 .secondary-button { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
 .secondary-button:hover { background: var(--surface-hover); }
-#message { color: var(--muted); line-height: 1.625; }
+#message { color: var(--muted); line-height: 1.625; min-height: 1.625em; }
+#message[data-tone="error"] { color: var(--danger); }
+#message[data-tone="success"] { color: var(--success); }
+#connect[aria-disabled="true"] { opacity: .7; cursor: wait; }
+.monitor-updated { margin: 0 0 8px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .6rem; }
 h2 { overflow-wrap: anywhere; font-size: 16px; font-weight: 500; }
 dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 12px; }
@@ -95,12 +100,22 @@ SCRIPT = b"""(() => {
   const form = node("unlock");
   const input = node("token");
   const panel = node("snapshot");
+  const connect = node("connect");
   let token = "";
   let request = null;
   let timer = null;
 
   const show = (id, value) => { node(id).textContent = String(value ?? "Unavailable"); };
-  function reset(message) {
+  function status(message, tone = "") {
+    node("message").dataset.tone = tone;
+    show("message", message);
+  }
+  function setConnecting(active) {
+    connect.setAttribute("aria-disabled", String(active));
+    form.setAttribute("aria-busy", String(active));
+    show("connect", active ? "Connecting..." : "Connect");
+  }
+  function reset(message, {error = false, focus = false} = {}) {
     token = "";
     clearTimeout(timer);
     request?.abort();
@@ -111,10 +126,13 @@ SCRIPT = b"""(() => {
     for (const id of ["project", "mode", "approvals", "questions", "slots", "used", "reserved", "uncertain"]) {
       show(id, "");
     }
-    show("message", message);
+    show("updated", "");
+    setConnecting(false);
+    status(message, error ? "error" : "");
+    if (focus) input.focus({preventScroll: true});
   }
 
-  async function refresh() {
+  async function refresh(initial = false) {
     const active = new AbortController();
     request = active;
     const timeout = setTimeout(() => active.abort(), 6000);
@@ -123,7 +141,12 @@ SCRIPT = b"""(() => {
         headers: {Authorization: "Bearer " + token}, cache: "no-store",
         credentials: "omit", redirect: "error", signal: active.signal
       });
-      if (!response.ok) throw new Error();
+      if (!response.ok) {
+        if (request !== active) return;
+        const denied = response.status === 401 || response.status === 403;
+        reset(denied ? "Access denied. Check the monitoring token." : "Monitor unavailable. Try connecting again.", {error: true, focus: true});
+        return;
+      }
       const data = await response.json();
       if (request !== active) return;
       show("project", data.project_id);
@@ -134,12 +157,17 @@ SCRIPT = b"""(() => {
       show("used", data.usage.used.tokens);
       show("reserved", data.usage.reserved.tokens);
       show("uncertain", data.usage.uncertain);
-      show("message", "Updated " + new Date().toLocaleTimeString());
+      show("updated", "Updated " + new Date().toLocaleTimeString());
       form.hidden = true;
       panel.hidden = false;
+      setConnecting(false);
+      if (initial) {
+        status("Connected.", "success");
+        node("project").focus({preventScroll: true});
+      }
       timer = setTimeout(refresh, 15000);
     } catch {
-      if (request === active) reset("Could not connect. Check your token and try again.");
+      if (request === active) reset("Monitor disconnected. Reconnect to continue.", {error: true, focus: true});
     } finally {
       clearTimeout(timeout);
     }
@@ -147,13 +175,14 @@ SCRIPT = b"""(() => {
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    request?.abort();
+    if (connect.getAttribute("aria-disabled") === "true" || !input.value.trim()) return;
     token = input.value.trim();
     input.value = "";
-    show("message", "Connecting...");
-    refresh();
+    setConnecting(true);
+    status("Connecting...");
+    refresh(true);
   });
-  node("disconnect").addEventListener("click", () => reset("Disconnected."));
+  node("disconnect").addEventListener("click", () => reset("Disconnected.", {focus: true}));
   window.addEventListener("pagehide", () => reset("Disconnected."));
 })();
 """

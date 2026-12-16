@@ -4,6 +4,38 @@ const workspaceClients = new WeakMap();
 const workspaceFilters = [["all", "All threads"], ["attention", "Needs input"], ["active", "Active"],
   ["pinned", "Pinned"], ["snoozed", "Snoozed"], ["settled", "Settled"]];
 
+function workspaceStarter() {
+  const prompt = "Read this project's instructions and use its installed Orbit. Draft a workflow for [the outcome I want] and show me the plan and any decisions before starting work.";
+  const panel = element("section", null, "workspace-starter");
+  const title = element("h3", "Start in Codex or Claude Code");
+  const request = element("p", prompt, "workspace-starter-text");
+  const controls = element("div", null, "workspace-actions");
+  const status = element("span", null, "subtle");
+  status.setAttribute("role", "status");
+  const manual = element("textarea");
+  manual.setAttribute("aria-label", "Starter prompt");
+  manual.value = prompt;
+  manual.readOnly = true;
+  manual.rows = 4;
+  manual.hidden = true;
+  const copy = action("Copy starter prompt", async () => {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      manual.hidden = true;
+      status.textContent = "Copied.";
+    } catch {
+      manual.hidden = false;
+      manual.focus({preventScroll: true});
+      manual.select();
+      status.textContent = "Copy the selected prompt.";
+    }
+  });
+  copy.className = "primary-button";
+  controls.append(copy, status);
+  panel.append(title, request, manual, controls);
+  return panel;
+}
+
 function workspaceClient(state) {
   if (!workspaceClients.has(state)) workspaceClients.set(state, {
     selected: [], details: new Map(), requests: new Map(), filter: "all", query: "", rows: null,
@@ -134,9 +166,11 @@ function renderAgentWorkspace(state, page) {
     if (mount.unavailableSignature !== signature || mount.parts) {
       mount.parts = null;
       mount.unavailableSignature = signature;
-      const card = consoleCard(state.data || state.fault ? "Thread workspace unavailable" : "Loading workspace",
-        state.data || state.fault ? "Existing conversations and recorded sessions are available from their own views." : undefined);
-      if (state.data || state.fault) card.append(pageLink("Open Orchestrator", "#orchestrator"), pageLink("Open Sessions", "#sessions"));
+      const card = consoleCard(state.fault ? "Conversations disconnected" : "Conversations unavailable");
+      const links = element("div", null, "workspace-actions");
+      if (state.fault && !snapshotFault) links.append(action("Retry conversations", refreshConsole));
+      links.append(pageLink("Orchestrator", "#orchestrator", "secondary-link"), pageLink("Sessions", "#sessions", "secondary-link"));
+      card.append(links);
       mount.replaceChildren(card);
     }
     return;
@@ -168,6 +202,8 @@ function renderAgentWorkspace(state, page) {
       client.offset = 0;
       client.listRequest += 1;
       client.rows = null;
+      client.error = "";
+      client.loading = true;
       if (immediate) refreshWorkspaceList(state);
       else client.timer = setTimeout(() => refreshWorkspaceList(state), 220);
       renderAgentWorkspace(state, "workspace");
@@ -180,14 +216,18 @@ function renderAgentWorkspace(state, page) {
     sidebar.append(threadHeader, listTools, rows);
     shell.append(sidebar, panes);
     mount.replaceChildren(attention, shell);
-    mount.parts = {state, attention, rows, panes, search, filter};
+    mount.parts = {state, attention, rows, panes, search, filter, shell, sidebar};
     if (client.query || client.filter !== "all" || client.offset) queueMicrotask(() => refreshWorkspaceList(state, client.offset));
   }
-  const {attention, rows, panes, search, filter} = mount.parts;
+  const {attention, rows, panes, search, filter, shell, sidebar} = mount.parts;
   search.disabled = !writeToken(state);
   filter.disabled = !writeToken(state);
-  renderWorkspaceAttention(state, attention, list(view.items));
   const narrowed = client.query || client.filter !== "all" || client.offset;
+  const firstUse = !client.selected.length && !narrowed && !list(view.items).length
+    && !Object.values(view.sources || {}).includes("unavailable");
+  attention.hidden = sidebar.hidden = firstUse;
+  shell.classList.toggle("workspace-layout-empty", firstUse);
+  if (!firstUse) renderWorkspaceAttention(state, attention, list(view.items));
   const source = narrowed ? client.rows : client.rows || view;
   const visible = workspacePriorityRows(list(source?.items));
   const rowKey = JSON.stringify([visible, client.selected, client.loading, client.error, source?.next_offset, client.offset, writeToken(state) !== ""]);
@@ -196,6 +236,8 @@ function renderAgentWorkspace(state, page) {
     const listStatus = element("p", client.loading ? "Searching…" : client.error || (visible.length ? "" : "No matching threads."), "subtle");
     listStatus.setAttribute("role", "status");
     rows.replaceChildren(listStatus);
+    rows.setAttribute("aria-busy", String(Boolean(client.loading)));
+    if (client.error) rows.append(action("Retry thread search", () => refreshWorkspaceList(state, client.offset)));
     for (const row of visible) {
       if (typeof row.id !== "string") continue;
       const card = element("div", null, "workspace-thread");
@@ -227,14 +269,16 @@ function renderAgentWorkspace(state, page) {
   }
 
   if (!client.selected.length) {
-    const empty = !list(view.items).length;
-    if (panes.dataset.selection !== "" || panes.emptyWorkspace !== empty) {
+    const empty = firstUse;
+    const repositoryReady = empty && list(v17Repositories(state)).length > 0;
+    const welcomeKey = JSON.stringify([empty, repositoryReady, Boolean(writeToken(state))]);
+    if (panes.dataset.selection !== "" || panes.welcomeKey !== welcomeKey) {
       panes.dataset.selection = "";
-      panes.emptyWorkspace = empty;
+      panes.welcomeKey = welcomeKey;
       delete panes.dataset.count;
       const card = empty
-        ? consoleCard("Start a workflow", "Describe an outcome. Orbit keeps the plan, decisions, and evidence together.")
-        : consoleCard("Choose a thread", "Open a thread to see its activity, or choose Compare to keep two conversations in view.");
+        ? consoleCard("Start with a goal", "Turn an outcome into a workflow you can review.")
+        : consoleCard("Choose a thread", "Review its activity or compare two conversations.");
       card.classList.add("orbit-workspace-welcome");
       if (empty) {
         const mark = element("img");
@@ -243,7 +287,12 @@ function renderAgentWorkspace(state, page) {
         mark.width = 48;
         mark.height = 48;
         card.prepend(mark);
-        card.append(pageLink("Set up coding plans", "#settings"));
+        const actions = element("div", null, "workspace-actions");
+        if (writeToken(state)) actions.append(pageLink("Guided setup", "#onboarding", "secondary-link"));
+        actions.append(repositoryReady && writeToken(state)
+          ? pageLink("New workflow", "#orchestrator/new", "secondary-link")
+          : pageLink("Open Orchestrator", "#orchestrator", "secondary-link"));
+        card.append(workspaceStarter(), actions);
       }
       panes.replaceChildren(card);
     }
@@ -258,7 +307,7 @@ function renderAgentWorkspace(state, page) {
   for (const [index, id] of client.selected.entries()) {
     const pane = panes.children[index];
     const details = client.details.get(id);
-    if (!details) queueMicrotask(() => loadWorkspaceThread(state, id));
+    if (!details && writeToken(state)) queueMicrotask(() => loadWorkspaceThread(state, id));
     const row = details?.thread || visible.find((item) => item.id === id);
     const session = row?.kind === "session" && v17Items(state, "sessions").items.find((item) => item.id === row.source_id);
     const signature = JSON.stringify([details, row, session, Boolean(state.pending || state.retry || state.hold), Boolean(writeToken(state))]);
@@ -335,14 +384,26 @@ function renderWorkspaceThread(state, pane, id, details, row, session) {
     byId("workspace-v18").querySelectorAll(".workspace-pane h2")[0]?.focus();
   }));
   pane.replaceChildren(header);
-  if (details?.error) return pane.append(element("p", details.error, "subtle"));
-  if (!row) return pane.append(element("p", "Loading thread…", "subtle"));
+  const loading = !details && Boolean(writeToken(state));
+  pane.setAttribute("aria-busy", String(loading));
+  if (details?.error) {
+    pane.append(element("p", "Could not load this thread.", "subtle"),
+      action("Retry thread", () => loadWorkspaceThread(state, id, true)));
+    return;
+  }
+  if (!row) return pane.append(element("p", loading ? "Loading thread…" : "This thread is unavailable.", "subtle"));
   const destination = workspaceThreadDestination(row);
   const meta = element("div", null, "workspace-actions");
   meta.append(badge(row.status, v17Label(row.status) || "Unknown"), element("span",
     [v17Label(row.kind), providerLabel(row.provider) || v17Label(row.provider), v17Label(row.freshness)].filter(Boolean).join(" · "), "subtle"));
   pane.append(meta);
   if (row.activity_at) pane.append(element("p", `Activity ${at(row.activity_at)}`, "subtle"));
+  if (loading) {
+    const skeleton = element("div", null, "thread-skeleton");
+    skeleton.setAttribute("aria-hidden", "true");
+    skeleton.append(element("i"), element("i"));
+    pane.append(skeleton);
+  }
   if (row.snoozed_until) pane.append(element("p", `Snoozed until ${at(row.snoozed_until)}`, "subtle"));
   const links = element("div", null, "workspace-actions");
   links.append(pageLink(destination.label, destination.url, "secondary-link"));

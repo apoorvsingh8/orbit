@@ -15,7 +15,7 @@ function loadWorkspace(overrides = {}) {
     ...overrides
   };
   const helpers = runInNewContext(`${source}
-    ({workspacePriorityRows, workspaceSelection, workspaceClient, clearWorkspaceView, loadWorkspaceThread})`, context);
+    ({workspaceStarter, workspacePriorityRows, workspaceSelection, workspaceClient, clearWorkspaceView, loadWorkspaceThread})`, context);
   return {state, ...helpers};
 }
 
@@ -53,4 +53,42 @@ test("clearing a project view fences delayed detail responses before any transcr
   await request;
   assert.deepEqual(actions, ["workspace.show"]);
   assert.equal(client.details.size, 0);
+});
+
+test("the starter copies the visible agent request and supports manual copying after denial", async () => {
+  let clipboard = "";
+  let denied = false;
+  const {workspaceStarter} = loadWorkspace({
+    element(tag, text) {
+      return {
+        tag, textContent: text, children: [],
+        append(...children) { this.children.push(...children); },
+        setAttribute() {},
+        focus() { this.focused = true; },
+        select() { this.selected = true; }
+      };
+    },
+    action: (textContent, click) => ({textContent, click}),
+    navigator: {
+      clipboard: {
+        async writeText(text) {
+          if (denied) throw new Error("Clipboard blocked");
+          clipboard = text;
+        }
+      }
+    }
+  });
+  const [, prompt, manual, controls] = workspaceStarter().children;
+  const [copy, status] = controls.children;
+  assert.equal(manual.hidden, true);
+  await copy.click();
+  assert.equal(clipboard, prompt.textContent);
+  assert.match(clipboard, /installed Orbit.*before starting work/);
+  assert.equal(status.textContent, "Copied.");
+  denied = true;
+  await copy.click();
+  assert.equal(manual.hidden, false);
+  assert.equal(manual.value, prompt.textContent);
+  assert.equal(manual.focused && manual.selected, true);
+  assert.equal(status.textContent, "Copy the selected prompt.");
 });

@@ -355,7 +355,39 @@ SIDEBAR_VISUAL = r"""
       require('node:fs').writeFileSync(require('node:path').join(sampleData.evidence, name), Buffer.from(image.data, 'base64'));
     }
 
-    async function motion(node) {
+    async function watchMotion(node) {
+      await evaluate(`(() => {
+        window.orbitMotionProbe?.stop();
+        const target = ${node};
+        const observations = [];
+        function record(event) {
+          if (event.target !== target || event.pseudoElement) return;
+          const transition = target.getAnimations().find(item => item.transitionProperty === event.propertyName);
+          const duration = transition?.effect?.getComputedTiming().activeDuration;
+          if (Number.isFinite(duration)) observations.push({property: event.propertyName, duration});
+        }
+        target.addEventListener('transitionrun', record);
+        window.orbitMotionProbe = {target, observations, stop: () => target.removeEventListener('transitionrun', record)};
+        target.getBoundingClientRect();
+      })()`);
+    }
+
+    async function checkMotion(mode, properties, label) {
+      const match = `window.orbitMotionProbe.observations.some(item => item.duration > 5
+        && item.duration <= 350 && ${properties}.test(item.property))`;
+      if (mode === 'reduce') {
+        assert(await evaluate(`(() => {
+          const {target, observations} = window.orbitMotionProbe;
+          return getComputedStyle(target).transitionProperty === 'none' && !target.getAnimations().length
+            && observations.every(item => item.duration <= 5);
+        })()`), label);
+      } else {
+        await waitFor(match, label);
+      }
+      await evaluate('window.orbitMotionProbe.stop()');
+    }
+
+    async function drawerMotion(node) {
       await sleep(34);
       return evaluate(`(() => ${node}.getAnimations({subtree: true}).map(animation => {
         const sample = animation.effect?.getComputedTiming();
@@ -399,9 +431,9 @@ SIDEBAR_VISUAL = r"""
           before.content, after.content, inner && getComputedStyle(inner).transform]);
       })()`;
       const openIcon = await evaluate(icon);
+      if (mode === 'reduce') await watchMotion(group);
       await press(queueLink, 'Escape');
-      const closing = await motion(group);
-      if (mode === 'reduce') assert(closing.every(item => item.duration <= 5), 'Reduced motion removes the disclosure animation');
+      if (mode === 'reduce') await checkMotion(mode, /grid|opacity/, 'Reduced motion removes the disclosure animation');
       await waitFor(`!${expanded(parent)} && ${group}.inert && !${sidebarVisible(hiddenSibling)}
         && ${sidebarVisible(queueLink)} && !${group}.contains(${queueLink})`,
         'collapse hides other links while preserving the current route preview');
@@ -410,15 +442,14 @@ SIDEBAR_VISUAL = r"""
         'Collapsing the disclosure retains parent focus and the selected route');
       await key('Tab');
       assert(!await evaluate(`${group}.contains(document.activeElement)`), 'Tab must skip collapsed links');
+      await waitFor(`Number(getComputedStyle(${group}).opacity) <= .01
+        && !${group}.getAnimations().some(animation => animation.playState === 'running')`,
+        'the disclosure finishes closing before measuring a new expansion');
+      await watchMotion(group);
       await press(parent, 'Space');
-      const opening = await motion(group);
-      if (mode === 'reduce') {
-        assert(opening.every(item => item.duration <= 5), 'Reduced motion removes the nested-list transition');
-      } else {
-        assert(opening.some(item => item.duration > 5
-          && item.properties.some(property => /height|size|grid|transform|opacity|clip/i.test(property))),
-          'Normal-motion expansion animates the nested list with a bounded transition');
-      }
+      await checkMotion(mode, /grid|opacity/, mode === 'reduce'
+        ? 'Reduced motion removes the nested-list transition'
+        : 'Normal-motion expansion animates the nested list with a bounded transition');
       try {
         await waitFor(`${expanded(parent)} && ${sidebarVisible(queueLink)} && ${activePage}`,
           'keyboard expands the selected route group');
@@ -443,11 +474,11 @@ SIDEBAR_VISUAL = r"""
       const preference = appearance === 'dark' ? 'reduce' : 'no-preference';
       await send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: preference}]});
       await press(mobile, 'Space');
-      const drawerMotion = await motion(drawer);
+      const opening = await drawerMotion(drawer);
       if (preference === 'reduce') {
-        assert(drawerMotion.every(item => item.duration <= 5), 'Reduced motion also disables the mobile drawer animation');
+        assert(opening.every(item => item.duration <= 5), 'Reduced motion also disables the mobile drawer animation');
       } else {
-        assert(drawerMotion.some(item => item.duration > 5 && item.properties.some(property => /opacity|transform/.test(property))),
+        assert(opening.some(item => item.duration > 5 && item.properties.some(property => /opacity|transform/.test(property))),
           'The narrow drawer animates without changing the selected route');
       }
       await waitFor(`${expanded(mobile)} && ${drawer}.open
@@ -461,8 +492,15 @@ SIDEBAR_VISUAL = r"""
       await captures(`orbit-sidebar-${appearance}-360.png`);
       await focus(queueLink);
       await key('Escape');
-      await waitFor(`!${expanded(mobile)} && !${sidebarVisible(queueLink)} && document.activeElement === ${mobile}`,
-        'Escape dismisses the mobile menu and restores the trigger');
+      try {
+        await waitFor(`!${expanded(mobile)} && !${sidebarVisible(queueLink)} && document.activeElement === ${mobile}`,
+          'Escape dismisses the mobile menu and restores the trigger');
+      } catch (error) {
+        const current = await evaluate(`({open: ${drawer}.open, expanded: ${expanded(mobile)},
+          display: getComputedStyle(${drawer}).display, active: document.activeElement?.outerHTML.slice(0, 140),
+          reason: ${drawer}.returnValue})`);
+        throw Error(error.message + ': ' + JSON.stringify(current));
+      }
       await waitFor(`getComputedStyle(${drawer}).display === 'none'`, 'drawer exit completes');
     }
     await press(mobile, 'Space');

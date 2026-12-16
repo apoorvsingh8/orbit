@@ -1,37 +1,13 @@
 ---
 name: project-orchestrator
-description: Set up, adopt, or resume a Orbit workspace with file-based routing, stage checks, and evidence. Use when starting a managed project, adding orchestration to an existing directory, or locating the next authorized stage.
+description: Run Orbit project work from a Codex conversation. Use when a user hands you an Orbit ZIP or checkout, asks to adopt a workspace or plan a task, or wants to resume, monitor, verify, or recover an Orbit workflow.
 ---
 
 # Orbit project orchestration
 
-## Set up
+1. Identify the user-selected project root. Read its instructions and `PROJECT-OS.md` if present. Resolve the trusted Orbit launcher from the setup receipt or this file. For first use, follow [Conversation workflow](references/conversation.md) to provision the project and verify the installation. Open a new Codex session in that project when the skill was just installed.
+2. Read live project status before changing anything. Reuse an existing goal, task, claim or review when it matches the request. Distinguish project status, host activity, and verified results.
+3. Draft scope and acceptance before dispatch. Use the current conversation for local work within its scope. Use the managed worker workflow only for authorized delegation with an exact plan, route, limits and approval. Continue independent work while a real decision is pending.
+4. Verify the deliverable and record actual evidence. In chat state the outcome, evidence or remaining gate, and next authorized action. Include a specific verified local dashboard link when visual review or an operator decision benefits from it. Continue in this conversation after rereading the durable state.
 
-1. Establish the project directory and its existing instructions. For a new project use `orbit init`; for an existing project use `orbit adopt`. Use the installed CLI help to find the arguments. If the CLI is outside the current directory, use the skill's launcher. The bundled scaffold can also run independently. See [Scaffold commands](SCAFFOLD.md).
-2. Read the setup report. Preserve existing files. If the existing router needs a link to the stage index, propose the smallest edit and follow the project's authorization rules.
-3. Open the workspace's `AGENTS.md`, then `CONTEXT.md`, then the current stage contract. Start with the branch of the tree named by that contract.
-4. Copy the blank project brief from `_templates/brief.md` to `stages/01_frame/brief.md`. Fill it with the agreed outcome, scope and acceptance criteria. Record open questions in the brief.
-
-## Execute or resume
-
-1. Read the stage's listed inputs. When a working input is missing, return to the stage that owns it. Keep references and per-run artifacts in their designated locations.
-2. Carry out the stage process within the authorized scope. Save the output and record the check where the contract specifies it. A failed or missing check holds the stage. If an input or output is revised, repeat the affected checks before advancing.
-3. Use the Orbit task and evidence interfaces for assignment, progress, and release. Treat session references as pointers. Record claims about completed work with evidence and record any unresolved conditions.
-4. Leave a handoff that names the next stage, its exact inputs, the latest verdict, and any decision needed. A collaborator should be able to resume from the workspace files.
-
-The scaffold needs Python 3.10+ and uses files as its interface. To use it with another agent, give that agent the workspace's `AGENTS.md` as its entry point. [Third-party notice](THIRD-PARTY-LICENSE.txt).
-
-For Codex coordination, use the [execution playbook](references/codex-playbook.md) for mode selection, authorized dispatch, polling, recovery, and independent release review. Copy the [task brief](references/task-brief.md) for each delegated assignment.
-
-For an authorized macOS background monitor, follow the [per-user service workflow](references/monitor-service.md) to install, verify fresh ticks, upgrade, roll back, stop, or uninstall.
-
-For v0.3 projects, see [federated monitoring and opt-in automation](references/v3-workflow.md) for registry operations, supported host observations, plan approval, and isolated execution.
-
-For v0.4, use [mission intake and continuous background sync](references/v4-workflow.md) to compile one founder instruction, supervise approved work, and verify the source during service startup or upgrade.
-
-For v0.5, use the [host telemetry workflow](references/v5-workflow.md) to verify scheduled persisted activity and native Desktop continuity separately, including restart and rollback of the user monitor.
-
-For a workspace created by ZIP setup, read its `PROJECT-OS.md` for the installed launcher and saved plan preferences.
-Use `lifecycle.onboarding.status` through the installed command interface to confirm the workspace, selected plans and platform capabilities. Open `docs/first-workflow.md` inside the selected toolkit release for the first task and evidence flow. A team template supplies advisory roles. Register and authorize actual workers separately.
-
-For test-only work, use [browser and iOS Simulator testing](references/testing.md) to open the installed guides and collect evidence with tools already available to the current session.
+Use [the Codex execution playbook](references/codex-playbook.md) for host delegation, observation and recovery. Use [the task brief](references/task-brief.md) for worker registration and assignment. For stage-based projects use [Scaffold commands](SCAFFOLD.md). For an authorized background service use [Monitor service](references/monitor-service.md). For test tasks use [Browser and iOS Simulator testing](references/testing.md).

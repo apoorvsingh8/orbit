@@ -14,11 +14,11 @@ Explicit read actions return current state without storing request or result bod
 
 Console snapshots include `project_id`, `selected_project`, `projects`, `status` (existing dashboard projection), `planning` (the `planning.list` result), `capabilities`, `governance` (inbox), `parallel` (status), `notifications` (delivery state and counts) and `memory` (record metadata). These projections are read-only. An unavailable command view returns `{"available":false}`. Browser snapshots add `writable` and `csrf_token`. CLI and agents can read the same project snapshot via `console.status`. This action does not write a receipt.
 
-## Fixture slice coordination
+## Read setup status and open an item
 
-OS03 owns the current plan and private candidate staging. Its `execution_plan` returns a dict with the selected job and approved digest. OS06 must adapt its worker request to that shape, reserve an exact OS07 grant before running, and stage bytes through `planning.record_candidate`. The browser and CLI verify via `planning.verify` before showing a confirmed artifact. Never mark a worker-written file verified from status alone. Reserve or verify outside the plan/service journal's writer lock to avoid nested writer deadlocks. OS01 and OS08 should use `planning.draft`, `planning.approve`, `parallel.execute`, `planning.verify`, and `planning.artifact`. OS06 should publish exact grant and worker result bindings in scratch for UI and QA.
+Use `lifecycle.guide.status` with `{}` to read the selected workspace's guide checkpoint. The response reports `status`, `step`, and `revision`. To open the walkthrough for a workspace, use the [guided setup commands](onboarding.md#guided-setup). Finish can save preferences and a goal draft. A separate review authorizes any subsequent work.
 
-An explicitly selected offline fixture is independent of provider-backed work. For provider-backed planning and execution, bind the reviewed exact provider, model and worker and use OS04's guarded adapter. The planning provider call itself needs authorization before it can run. Record provider evidence without transcripts and preserve uncertain usage and outcomes. Test the real adapter call path with a recording transport.
+Use the CLI's [`link` command](dashboard-links.md) to return a task, approval, decision, or verified result to the author's conversation as Markdown. Link creation resolves the exact item and can start the managed dashboard. The dashboard checks scope and record revision when following the link. Approval and execution commands still require their own explicit inputs.
 
 ## Review and run
 
@@ -38,18 +38,18 @@ Choose `execution`, `daily_summary`, or both in `kinds`. Use an HTTPS receiver U
 
 Local operators share the workspace trust boundary. The dashboard's origin and CSRF checks guard browser requests. The scoped plan approvals, grants and worker checks govern dispatch. A browser token is neither a model credential nor a separate user identity.
 
-## Module boundary
+## Module reference
 
 These modules expose `handle(root, action, payload) -> dict`. The action is the full dotted name. `root` is the resolved initialized workspace. Each module owns validation, permissions, persistence and safe public output for its actions. Unknown actions raise `ValueError`. Do not return raw transcripts, credentials, log streams or unrestricted file content. Independently gate worker execution and verification, including when called outside HTTP.
 
-| Owner | Namespace | Module | Initial responsibilities |
-| --- | --- | --- | --- |
-| OS02 | `lifecycle.*` | `project_os.lifecycle` | Project setup, durable install, enrollment, backup, restore and upgrade controls |
-| OS03 | `planning.*` | `project_os.planning` | Draft goal, retrieve/list plan, digest and expiry-bound approval, dependency and artifact checks |
-| OS03 | `tools.*` | `project_os.tools_runtime` | Inspect and execute bundled tools with approval bound to validated arguments and tool identity |
-| OS04 | `capabilities.*` | `project_os.capabilities` | Available execution routes and explicit capability checks without automatic provider calls |
-| OS05 | `memory.*` | `project_os.memory` | Project-local notes, opt-in conversation history and reviewed decisions |
-| OS06 | `parallel.*` | `project_os.parallel` | Explicit execution, isolated fixture worker, worker bounds and recovery |
-| OS07 | `governance.*` | `project_os.governance` | Authority, approval, independent evidence review, budgets and audit |
+| Namespace | Module | Responsibilities |
+| --- | --- | --- |
+| `lifecycle.*` | `project_os.lifecycle` | Project setup, durable install, enrollment, backup, restore and upgrade controls |
+| `planning.*` | `project_os.planning` | Draft goal, retrieve/list plan, digest and expiry-bound approval, dependency and artifact checks |
+| `tools.*` | `project_os.tools_runtime` | Inspect and execute bundled tools with approval bound to validated arguments and tool identity |
+| `capabilities.*` | `project_os.capabilities` | Available execution routes and explicit capability checks without automatic provider calls |
+| `memory.*` | `project_os.memory` | Project-local notes, opt-in conversation history and reviewed decisions |
+| `parallel.*` | `project_os.parallel` | Explicit execution, isolated fixture worker, worker bounds and recovery |
+| `governance.*` | `project_os.governance` | Authority, approval, independent evidence review, budgets and audit |
 
-Publish exact action names and payload/result fields in each workstream's scratch handoff and this contract through OS00. The first browser slice needs a goal draft, review, explicit approval, isolated execution, independent verification and verified artifact view. Browser selection must keep the chosen enrolled workspace explicit on every mutation. Free-text input proposes work. It carries no approval, budget or execution authority.
+Browser commands must supply the selected enrolled workspace on every mutation. Free-text goals propose work. Review, approval, budgeting, and execution each enforce their own authorization.

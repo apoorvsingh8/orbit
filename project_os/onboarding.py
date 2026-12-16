@@ -367,7 +367,11 @@ def parse(argv, default_install):
         launcher_args(parser, default_install)
         parser.add_argument("--port", type=port_number, default=8765)
         parser.add_argument("--no-browser", action="store_true")
-        return parser.parse_args(argv[1:])
+        parser.add_argument("--guided", action="store_true", help="Open the project setup guide")
+        args = parser.parse_args(argv[1:])
+        if args.guided and args.action not in {"open", "foreground"}:
+            parser.error("--guided applies to dashboard open or foreground")
+        return args
     parser = argparse.ArgumentParser(prog="setup.py", description=__doc__,
                                      epilog="Use 'setup.py dashboard --help' to reopen, check, or stop the dashboard.")
     launcher_args(parser, default_install)
@@ -380,6 +384,7 @@ def parse(argv, default_install):
     parser.add_argument("--port", type=port_number, default=8765)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--no-launch", action="store_true")
+    parser.add_argument("--guided", action="store_true", help="Open the project setup guide")
     return parser.parse_args(argv)
 
 
@@ -514,7 +519,14 @@ def main(*, source, default_install=None, argv=None):
             verify_release(install_dir)
             from .dashboard import serve
 
-            serve(workspace, args.port, settings_writes=True)
+            if args.guided:
+                from .onboarding_guide import HREF
+
+                def announce(url):
+                    print(json.dumps({"onboarding_url": url + "/" + HREF}), flush=True)
+            else:
+                announce = None
+            serve(workspace, args.port, settings_writes=True, on_ready=announce)
             return 0
         if action == "plans":
             print(json.dumps(agent_plans(workspace, install_dir), indent=2, sort_keys=True))
@@ -577,9 +589,23 @@ def main(*, source, default_install=None, argv=None):
         if action in {None, "open"}:
             result["automatic_update"] = auto
         opened = result.get("dashboard", result)
+        if action in {None, "open"}:
+            from .onboarding_guide import HREF, status as guide_status
+
+            release = result.get("release") or verify_release(install_dir)
+            deployed = install_dir / "releases" / release / "project_os" / "onboarding_guide.py"
+            if deployed.is_file():
+                guide = guide_status(workspace)
+                result["onboarding"] = {key: guide[key] for key in ("project_id", "step", "status", "recommended")}
+                result["onboarding"]["href"] = HREF
+                if opened.get("url"):
+                    result["onboarding"]["url"] = opened["url"].rstrip("/") + "/" + HREF
+            else:
+                result["onboarding"] = {"status": "unavailable_for_installed_release"}
         if (not args.no_browser and getattr(args, "action", "open") == "open" and opened.get("url")):
             try:
-                opened["browser_opened"] = bool(webbrowser.open(opened["url"]))
+                guided_url = result.get("onboarding", {}).get("url") if args.guided else None
+                opened["browser_opened"] = bool(webbrowser.open(guided_url or opened["url"]))
             except (OSError, webbrowser.Error):
                 opened["browser_opened"] = False
         print(json.dumps(result, indent=2, sort_keys=True))

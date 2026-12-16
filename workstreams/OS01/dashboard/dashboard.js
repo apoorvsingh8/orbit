@@ -2,6 +2,7 @@
 
 const pages = {
   workspace: ["Agent workspace"],
+  onboarding: ["Guided setup"],
   overview: ["Home"],
   orchestrator: ["Orchestrator", "Plan, approve, and follow a workflow."],
   portfolio: ["Portfolio", "Progress across enrolled workspaces."],
@@ -44,6 +45,7 @@ const at = (value) => {
 let snapshot = null;
 let snapshotReceivedAt = null;
 let snapshotReadFailed = false;
+let snapshotFault = "";
 let observationTimer = null;
 let pending = null;
 let selectedProject = "";
@@ -640,7 +642,7 @@ function render() {
   const emptyProject = snapshot && [snapshot.tasks, snapshot.missions, snapshot.queue, snapshot.releases]
     .every((rows) => list(rows).length === 0) && list(automationPlans()).length === 0;
   const starter = page === "overview" && emptyProject;
-  const simple = page === "workspace" || page === "settings" || (page === "overview" && (!snapshot || starter));
+  const simple = page === "workspace" || page === "settings" || page === "onboarding" || (page === "overview" && (!snapshot || starter));
   const [title, description] = starter
     ? ["Welcome to Orbit", "Start with a task or review your coding plans."]
     : pages[page];
@@ -714,8 +716,12 @@ function renderProjectDirectory() {
     option.value = selectedProject;
     options.push(option);
   }
-  select.replaceChildren(...options);
-  select.value = selectedProject;
+  const optionsKey = JSON.stringify(options.map(({value, textContent}) => [value, textContent]));
+  if (select.optionsKey !== optionsKey) {
+    select.optionsKey = optionsKey;
+    select.replaceChildren(...options);
+  }
+  if (select.value !== selectedProject) select.value = selectedProject;
   byId("project-control").hidden = options.length === 1;
   byId("workspace").hidden = options.length !== 1;
 }
@@ -734,6 +740,7 @@ async function readProjectDirectory() {
 function switchProject(event) {
   const id = event.target.value;
   if (id === selectedProject) return;
+  window.orbitDeepLinks?.scopeChanged(id);
   clearEvidenceViews(currentConsole());
   clearWorkspaceView(currentConsole());
   selectedProject = id;
@@ -745,6 +752,7 @@ function switchProject(event) {
   snapshot = null;
   snapshotReceivedAt = null;
   snapshotReadFailed = false;
+  snapshotFault = "";
   clearTimeout(observationTimer);
   detail = null;
   detailTrigger = null;
@@ -757,19 +765,25 @@ function switchProject(event) {
   byId("workspace").textContent = id || hostProject || "Workspace";
   byId("search").value = "";
   byId("status-filter").value = route()[1];
-  byId("error").hidden = true;
+  byId("dashboard-notice").hidden = true;
   byId("error").textContent = "";
-  byId("connection").textContent = "Loading project…";
+  updateDashboardConnection("loading", "Opening workspace…");
   render();
   refresh();
 }
 
-async function refresh() {
-  if (pending) return;
+async function refresh({interactive = false} = {}) {
+  if (pending) {
+    if (interactive) refreshConsole();
+    return;
+  }
   const request = new AbortController();
   const project = selectedProject;
   pending = request;
-  byId("refresh").disabled = true;
+  const refreshButton = byId("refresh");
+  refreshButton.setAttribute("aria-disabled", "true");
+  if (interactive) updateDashboardConnection("loading", "Refreshing…");
+  refreshConsole();
   const path = project ? `/api/v1/projects/${encodeURIComponent(project)}/status` : "/api/v1/status";
   try {
     const response = await fetch(path, {
@@ -783,6 +797,7 @@ async function refresh() {
     snapshot = data;
     snapshotReceivedAt = performance.now();
     snapshotReadFailed = false;
+    snapshotFault = "";
     if (!project) {
       const rootId = text(data.project?.id, "");
       if (hostProject !== rootId) {
@@ -791,27 +806,26 @@ async function refresh() {
       }
       if (Array.isArray(data.projects)) setProjectDirectory(data.projects);
     }
-    byId("error").hidden = true;
-    byId("connection").textContent = `Read ${at(data.observed_at)}`;
+    byId("dashboard-notice").hidden = true;
+    updateDashboardConnection("current", "Connected", `Last read ${at(data.observed_at)}`);
     loadOnboarding();
     render();
-    refreshConsole();
     scheduleObservationExpiry();
   } catch (error) {
     if (pending !== request) return;
     snapshotReadFailed = Boolean(snapshot);
-    byId("connection").textContent = snapshot ? "Refresh failed" : "Disconnected";
+    snapshotFault = error.message || "Refresh failed.";
+    updateDashboardConnection(snapshot ? "stale" : "error", snapshot ? "Saved data" : "Disconnected");
     byId("error").textContent = snapshot
-      ? `Showing the last successful read for this project at ${at(snapshot.observed_at)}. ${error.message}`
-      : `Could not read ${project || "the host project"}. ${error.message}`;
-    byId("error").hidden = false;
+      ? `Refresh failed. Showing data from ${at(snapshot.observed_at)}.`
+      : "Orbit could not reach this workspace.";
+    byId("dashboard-notice").hidden = false;
     render();
-    refreshConsole();
     scheduleObservationExpiry();
   } finally {
     if (pending === request) {
       pending = null;
-      byId("refresh").disabled = false;
+      refreshButton.removeAttribute("aria-disabled");
     }
   }
 }
@@ -829,10 +843,11 @@ function scheduleObservationExpiry() {
 
 byId("search").addEventListener("input", renderTasks);
 byId("status-filter").addEventListener("change", renderTasks);
+byId("retry-dashboard").addEventListener("click", () => refresh({interactive: true}));
 byId("refresh").addEventListener("click", () => {
-  refresh();
+  if (pending) return;
+  refresh({interactive: true});
   readProjectDirectory();
-  refreshConsole();
   refreshWorkspaceThreads(currentConsole());
   loadOnboarding({reload: true, preserveDraft: true});
 });
@@ -881,6 +896,6 @@ window.setInterval(() => {
   }
 }, 5000);
 window.setInterval(() => {
-  const interactiveFocus = document.activeElement?.matches(".content :is(button, input, select, a)");
+  const interactiveFocus = document.activeElement?.matches(".content :is(button, input, textarea, select, summary, a), #project-select");
   if (!document.hidden && !byId("detail").open && !interactiveFocus) refresh();
 }, 15000);

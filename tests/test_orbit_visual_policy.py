@@ -110,24 +110,33 @@ EDGE_AUDIT = r"""
     }
 
     async function checkControlStates(selector, label) {
-      const {root} = await send('DOM.getDocument');
-      const {nodeId} = await send('DOM.querySelector', {nodeId: root.nodeId, selector});
-      assert(nodeId, `There's no ${label} control`);
       const states = [['hover'], ['focus', 'focus-visible'], ['active']];
+      const replaced = error => /Could not find node with given id|No node with given id/i.test(String(error));
       for (const forcedPseudoClasses of states) {
-        await send('CSS.forcePseudoState', {nodeId, forcedPseudoClasses});
-        try {
-          await checkEdges(`${label}: ${forcedPseudoClasses.join('+')}`, selector, 'button, select, summary, nav a, input');
-          if (forcedPseudoClasses.includes('focus-visible')) {
-            const outline = await evaluate(`(() => {
-              const style = getComputedStyle(document.querySelector(${JSON.stringify(selector)}));
-              return {width: parseFloat(style.outlineWidth), style: style.outlineStyle, color: style.outlineColor};
-            })()`);
-            assert(outline.width > 0 && outline.style !== 'none' && outline.color !== 'transparent' && !/^rgba\(.*[, /]0\s*\)$/.test(outline.color),
-              `${label} needs a visible keyboard focus outline`);
+        for (let attempt = 0; attempt < 3; attempt++) {
+          let nodeId;
+          try {
+            const {root} = await send('DOM.getDocument');
+            ({nodeId} = await send('DOM.querySelector', {nodeId: root.nodeId, selector}));
+            assert(nodeId, `There's no ${label} control`);
+            await send('CSS.forcePseudoState', {nodeId, forcedPseudoClasses});
+            await checkEdges(`${label}: ${forcedPseudoClasses.join('+')}`, selector, 'button, select, summary, nav a, input');
+            if (forcedPseudoClasses.includes('focus-visible')) {
+              const outline = await evaluate(`(() => {
+                const style = getComputedStyle(document.querySelector(${JSON.stringify(selector)}));
+                return {width: parseFloat(style.outlineWidth), style: style.outlineStyle, color: style.outlineColor};
+              })()`);
+              assert(outline.width > 0 && outline.style !== 'none' && outline.color !== 'transparent' && !/^rgba\(.*[, /]0\s*\)$/.test(outline.color),
+                `${label} needs a visible keyboard focus outline`);
+            }
+            break;
+          } catch (error) {
+            if (!replaced(error) || attempt === 2) throw error;
+            await sleep(30);
+          } finally {
+            if (nodeId) await send('CSS.forcePseudoState', {nodeId, forcedPseudoClasses: []})
+              .catch(error => { if (!replaced(error)) throw error; });
           }
-        } finally {
-          await send('CSS.forcePseudoState', {nodeId, forcedPseudoClasses: []});
         }
       }
     }
@@ -190,7 +199,9 @@ SURFACE_PROBES = r"""
             document.querySelector('#token').value = 'synthetic-invalid-visual-qa-token';
             document.querySelector('#unlock').requestSubmit();
           })()`);
-          await waitFor("document.querySelector('#message').innerText.includes('Could not connect')",
+          await waitFor(`document.querySelector('#message').innerText.includes('Access denied')
+            && document.querySelector('#message').dataset.tone === 'error'
+            && document.activeElement === document.querySelector('#token')`,
             'the actual failed bearer request shows a safe monitor error');
           await checkEdges(`monitor error ${visualMode} ${width}`);
         }

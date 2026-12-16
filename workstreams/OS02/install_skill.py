@@ -15,6 +15,12 @@ LEDGER = ".project-orchestrator-install.json"
 CHECKOUT = Path(__file__).resolve().parents[2]
 CLAUDE_SKILL = ".claude/skills/project-orchestrator"
 CLAUDE_FILES = (f"{CLAUDE_SKILL}/SKILL.md", f"{CLAUDE_SKILL}/PLAYBOOK.md", "CLAUDE.md")
+CLAUDE_LEDGER = f"{CLAUDE_SKILL}/{LEDGER}"
+# Exact emitted bytes from the last v1.8 package, before Claude skills had a ledger.
+CLAUDE_V18 = {
+    CLAUDE_FILES[0]: "05c9bda3054bd6f78ba8a229cf047daaefc31d4b274659a1f7da053b28d66df0",
+    CLAUDE_FILES[1]: "c062ad4d4a22baf04c91748d18a50c5dfd9a8c1c49f398cde32a8a1f27cb4c81",
+}
 
 
 def _digest(content: bytes) -> str:
@@ -59,6 +65,23 @@ def _publish(path: Path, content: bytes, expected: bytes | None) -> None:
         Path(staged).unlink(missing_ok=True)
 
 
+def _read_ledger(ledger: Path) -> tuple[bytes | None, dict]:
+    previous = ledger.read_bytes() if ledger.exists() else None
+    installed = json.loads(previous) if previous is not None else {}
+    if not isinstance(installed, dict) or not all(
+        isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
+        for value in installed.values()
+    ):
+        raise ValueError("invalid installation ledger")
+    return previous, installed
+
+
+def _save_ledger(ledger: Path, installed: dict, previous: bytes | None) -> None:
+    data = (json.dumps(installed, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    if data != previous:
+        _publish(ledger, data, previous)
+
+
 def install_skill(skills_dir: str | Path, *, upgrade: bool = False) -> dict:
     """Install under an existing skills directory. Run one installer at a time."""
     parent = Path(skills_dir).expanduser().resolve(strict=True)
@@ -69,13 +92,7 @@ def install_skill(skills_dir: str | Path, *, upgrade: bool = False) -> dict:
         raise ValueError("skill directory already exists. Pass --upgrade after reviewing it")
 
     ledger = _destination(root, LEDGER)
-    previous = ledger.read_bytes() if ledger.exists() else None
-    installed = json.loads(previous) if previous is not None else {}
-    if not isinstance(installed, dict) or not all(
-        isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
-        for value in installed.values()
-    ):
-        raise ValueError("invalid installation ledger")
+    previous, installed = _read_ledger(ledger)
     report = {"path": str(root), "created": [], "updated": [], "preserved": [], "unchanged": []}
     sources = sorted(SOURCE.rglob("*"))
     pending = []
@@ -103,13 +120,11 @@ def install_skill(skills_dir: str | Path, *, upgrade: bool = False) -> dict:
 
     for destination, content, local in pending:
         _publish(_destination(root, destination.relative_to(root).as_posix()), content, local)
-    ledger_data = (json.dumps(installed, indent=2, sort_keys=True) + "\n").encode("utf-8")
-    if ledger_data != previous:
-        _publish(ledger, ledger_data, previous)
+    _save_ledger(ledger, installed, previous)
     return report
 
 
-def install_claude_project(root: str | Path, *, dry_run: bool = False) -> dict:
+def install_claude_project(root: str | Path, *, dry_run: bool = False, upgrade: bool = False) -> dict:
     """Install only project-local instructions and preserve existing authored files."""
     requested = Path(root).expanduser()
     if requested.is_symlink():
@@ -130,29 +145,43 @@ def install_claude_project(root: str | Path, *, dry_run: bool = False) -> dict:
     contents = {
         name: path.read_bytes() if path.exists() else None for name, path in destinations.items()
     }
-    entry = f"{CLAUDE_SKILL}/SKILL.md"
+    ledger = _destination(root, CLAUDE_LEDGER)
+    previous, installed = _read_ledger(ledger)
+    entry = CLAUDE_FILES[0]
     skill_root = destinations[entry].parent
+
+    def managed(name, local):
+        return upgrade and name in CLAUDE_V18 and local is not None and _digest(local) in (
+            installed.get(name), CLAUDE_V18[name],
+        )
+
     foreign_skill = (
-        contents[entry] != incoming[entry] and skill_root.is_dir()
+        contents[entry] != incoming[entry] and skill_root.is_dir() and not managed(entry, contents[entry])
         and (contents[entry] is not None or any(skill_root.iterdir()))
     )
 
-    report = {"path": str(root), "dry_run": dry_run, "created": [], "planned": [],
+    report = {"path": str(root), "dry_run": dry_run, "created": [], "updated": [], "planned": [],
               "preserved": [], "unchanged": [], "skipped": []}
     for name, local in contents.items():
+        in_skill = name in CLAUDE_V18
         if local == incoming[name]:
             report["unchanged"].append(name)
-        elif local is not None:
-            report["preserved"].append(name)
-        elif foreign_skill and name.startswith(f"{CLAUDE_SKILL}/"):
-            report["skipped"].append(name)
-        else:
+        elif in_skill and foreign_skill:
+            report["skipped" if local is None else "preserved"].append(name)
+            continue
+        elif local is None or managed(name, local):
             report["planned"].append(name)
+            if not dry_run:
+                _publish(_destination(root, name), incoming[name], local)
+                report["created" if local is None else "updated"].append(name)
+        else:
+            report["preserved"].append(name)
+            continue
+        if in_skill:
+            installed[name] = _digest(incoming[name])
 
-    if not dry_run:
-        for name in report["planned"]:
-            _publish(_destination(root, name), incoming[name], None)
-            report["created"].append(name)
+    if not dry_run and installed and not foreign_skill:
+        _save_ledger(ledger, installed, previous)
     return report
 
 
@@ -164,13 +193,11 @@ def main() -> int:
     parser.add_argument("--upgrade", action="store_true")
     parser.add_argument("--dry-run", action="store_true", help="preview Claude project-local installation")
     args = parser.parse_args()
-    if args.claude_project is not None and args.upgrade:
-        parser.error("--upgrade applies to the managed Codex skill installation")
     if args.claude_project is None and args.dry_run:
         parser.error("--dry-run needs --claude-project")
     try:
         if args.claude_project is not None:
-            report = install_claude_project(args.claude_project, dry_run=args.dry_run)
+            report = install_claude_project(args.claude_project, dry_run=args.dry_run, upgrade=args.upgrade)
         else:
             skills_dir = args.skills_dir if args.skills_dir is not None else Path.home() / ".agents" / "skills"
             report = install_skill(skills_dir, upgrade=args.upgrade)

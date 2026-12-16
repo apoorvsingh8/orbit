@@ -581,7 +581,7 @@ function renderV17Sessions(state, page) {
   ])));
   const draft = consoleCard("Start a managed session", "Review the turn, then obtain a grant.");
   draft.append(disclosed("Preview a new session", renderV17SessionForm(state, "start")));
-  return [consoleStatus(state), card, draft, ...renderV17SessionPreview(state), renderV17Timeline(state)];
+  return [card, draft, ...renderV17SessionPreview(state), renderV17Timeline(state)];
 }
 
 function renderV17SessionRow(state, row) {

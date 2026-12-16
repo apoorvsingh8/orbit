@@ -265,7 +265,7 @@ function reviewQualityAuthorization(state, preview) {
 }
 
 function renderV17Review(state, page) {
-  if (page === "review") return [consoleStatus(state), renderV17Repository(state), renderV17Quality(state)];
+  if (page === "review") return [renderV17Repository(state), renderV17Quality(state)];
   if (page === "deliverables") {
     const latest = state.history.findLast(({action}) => action === "quality.gate")?.result;
     const summary = consoleCard("Acceptance evidence", latest?.passed ? "Independent verdict available for the reviewed source."

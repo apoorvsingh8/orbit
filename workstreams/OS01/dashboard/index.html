@@ -10,9 +10,11 @@
   <script src="./theme.js"></script>
   <link rel="stylesheet" href="./keel-theme.css">
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./onboarding-v19.css">
   <script src="./missions.js" defer></script>
   <script src="./desktop.js" defer></script>
   <script src="./onboarding.js" defer></script>
+  <script src="./surface-state.js" defer></script>
   <script src="./command-center.js" defer></script>
   <script src="./opt-in.js" defer></script>
   <script src="./conversation-v17.js" defer></script>
@@ -21,6 +23,7 @@
   <script src="./workspace-v18.js" defer></script>
   <script src="./subscriptions-v18.js" defer></script>
   <script src="./navigation.js" defer></script>
+  <script src="./deep-links-v19.js" defer></script>
   <script src="./dashboard.js" defer></script>
 </head>
 <body>
@@ -34,12 +37,12 @@
     <nav id="primary-nav" aria-label="Dashboard">
       <div class="nav-group" role="group" aria-labelledby="nav-work">
         <span id="nav-work" class="nav-label">Work</span>
-        <a href="#workspace" aria-current="page">Workspace</a>
-        <a href="#overview">Home</a>
-        <a href="#orchestrator">Orchestrator</a>
-        <a href="#tasks">Tasks</a>
-        <a href="#inbox">Inbox</a>
-        <a href="#deliverables">Deliverables</a>
+        <a href="#workspace" aria-current="page"><svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/></svg><span>Workspace</span></a>
+        <a href="#overview"><svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l7-6 7 6v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM8 17v-5h4v5"/></svg><span>Home</span></a>
+        <a href="#orchestrator"><svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="5" r="2"/><circle cx="5" cy="14" r="2"/><circle cx="15" cy="14" r="2"/><path d="M10 7v2.5H5V12m5-2.5h5V12"/></svg><span>Orchestrator</span></a>
+        <a href="#tasks"><svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="2"/><path d="m6.5 10 2.2 2.2 4.8-4.8"/></svg><span>Tasks</span></a>
+        <a href="#inbox"><svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l2-6h10l2 6v5H3zM3 11h4l1.2 2h3.6l1.2-2h4"/></svg><span>Inbox</span></a>
+        <a href="#deliverables"><svg class="nav-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h6l4 4v10H5zM11 3v4h4M8 11h4m-4 3h4"/></svg><span>Deliverables</span></a>
       </div>
       <div class="nav-group nav-disclosure" role="group" aria-labelledby="manage-toggle">
         <button id="manage-toggle" class="nav-toggle" type="button" aria-expanded="false" aria-controls="manage-links">Manage</button>
@@ -104,10 +107,21 @@
       </div>
     </header>
     <div class="content">
-      <p id="error" class="notice" role="alert" hidden></p>
+      <div id="dashboard-notice" class="surface-notice" hidden>
+        <p id="error" role="alert"></p>
+        <button id="retry-dashboard" class="secondary-button" type="button">Retry refresh</button>
+      </div>
       <section class="page-heading" aria-labelledby="page-title">
         <h1 id="page-title" tabindex="-1">Overview</h1>
         <p id="page-description">Track readiness, current work, and verified evidence.</p>
+      </section>
+      <div id="command-recovery" class="command-recovery" hidden></div>
+      <section id="dashboard-loading" class="surface-skeleton" aria-label="Loading project" aria-busy="true" hidden>
+        <span class="visually-hidden" role="status">Loading project…</span>
+        <div class="skeleton-layout" aria-hidden="true">
+          <div class="skeleton-panel"><i></i><b></b><b></b><b></b></div>
+          <div class="skeleton-panel"><i></i><b></b><b></b><b></b></div>
+        </div>
       </section>
       <section class="metrics" id="metrics" aria-label="Project summary" hidden></section>
       <section id="task-panel" class="panel" aria-labelledby="task-title" hidden>
@@ -129,7 +143,6 @@
       <section id="workspace-v18" aria-label="Agent workspace" hidden></section>
       <section id="conversation-v17" aria-label="Project conversation" hidden></section>
       <section id="command-center" aria-label="Command center" hidden>
-        <p id="command-announcement" class="visually-hidden" role="status" aria-live="polite"></p>
         <div id="command-content"></div>
       </section>
       <section id="secondary" aria-label="Project records"></section>
@@ -140,6 +153,7 @@
       </details>
     </div>
   </main>
+  <p id="command-announcement" class="operation-feedback" role="status" aria-live="polite"></p>
   <dialog id="mobile-nav-drawer" class="nav-drawer" aria-labelledby="nav-drawer-title">
     <div class="nav-drawer-header">
       <h2 id="nav-drawer-title">Navigation</h2>

@@ -24,8 +24,41 @@ python3 "$cli" --root "$workspace" monitor
 
 The task ledger records the evidence hash and completion. For independent review, have the reviewer run the check and record their observed result. Use `lifecycle.handoff.export` with an operator-selected name to produce a redacted task-count and resume summary.
 
-## Start an approved worker workflow
+## Review a managed plan
 
-To propose a managed goal, open the installed dashboard or send `planning.draft` with the exact goal and intended artifact through the [command interface](commands-v1.md). Read the draft, adjust the scope and acceptance criteria, and use the [review and run sequence](commands-v1.md#review-and-run) for digest-bound approval, execution grants, and independent verification. For the repository editing and verification workflow, see the [v1.7 command contract](v17-contract.md). Budget and provider consent are separate controls. Start a worker only if the selected provider, model, and scope were reviewed and the platform supports that operation. Resume the manual path when worker execution is unavailable.
+Use your existing coding-agent conversation to propose a goal. Give the agent the intended deliverable, allowed paths, acceptance checks, and a stopping point before execution. Open the resulting plan in the dashboard when you need to inspect its scope or give a decision.
+
+```mermaid
+flowchart LR
+    A[Describe the goal] --> B[Review the exact plan]
+    B --> C[Approve plan and scoped execution separately]
+    C --> D[Authorized worker stages a candidate]
+    D --> E[Verify evidence and resume in chat]
+```
+
+The following rehearsal uses the same shell and disposable workspace as the [quickstart](quickstart.md#reproduce-the-basics-in-a-disposable-workspace). It drafts a plan with the offline fixture route. The CLI prints the exact digest to review. Each command response has an `ok` field and a `result` or `error`. If a request fails, inspect the error before sending another mutation.
+
+```sh
+orbit_command() { python3 "$orbit_cli" --root "$workspace" command; }
+draft="$(printf '%s\n' '{"action":"planning.draft","request_id":"draft-rehearsal","payload":{"id":"rehearsal-plan","goal":"Write a Markdown report at reports/sample.md counting two fictional inventory items.","artifact":"reports/sample.md","provider":"fixture"}}' | orbit_command)"
+printf '%s\n' "$draft" | python3 -m json.tool
+```
+
+Read the plan before running the next block. Confirm its artifact path, fixture route, and checks. The command below approves the exact returned digest for 15 minutes. It records a plan decision and leaves the execution grant unset.
+
+```sh
+digest="$(printf '%s\n' "$draft" | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["digest"])')"
+expires="$(python3 -c 'from datetime import datetime,timedelta,timezone; print((datetime.now(timezone.utc)+timedelta(minutes=15)).isoformat(timespec="seconds").replace("+00:00","Z"))')"
+printf '{"action":"planning.approve","request_id":"approve-rehearsal","payload":{"id":"rehearsal-plan","digest":"%s","expires":"%s"}}\n' \
+  "$digest" "$expires" | orbit_command
+printf '%s\n' '{"action":"planning.show","request_id":"show-rehearsal","payload":{"id":"rehearsal-plan"}}' \
+  | orbit_command
+```
+
+The plan record now contains the approved digest and expiry. No worker ran. To use a real provider, follow the [grant, execution, and verification sequence](commands-v1.md#review-and-run) and the [coding-agent guide](coding-agents.md). A revised goal, worker route, or artifact scope needs its own review. For guarded repository edits and independent tests, see [repository operations](v17-repository.md) and [quality checks](v17-quality.md).
+
+## Try a full offline run
+
+From the extracted toolkit, run `python3 -B examples/offline_mission.py`. Use `--provider claude` to exercise a scripted Claude route; the default uses a scripted Codex route. The sample first fails a check, repairs the candidate within its approval, and verifies the dependent brief. It needs no provider account. Pass `--keep` to retain the disposable trace and published artifacts.
 
 For optional features, use the bundled [integrations](integrations.md), [native sessions](native-sessions.md), [project intelligence](../workstreams/OS05/INTELLIGENCE-v17.md), [repository](v17-repository.md), and [quality](v17-quality.md) guides.

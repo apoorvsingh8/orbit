@@ -145,6 +145,8 @@ def keel_actions(actions):
                      "set PROJECT_OS_ORBIT_ACCEPT and PROJECT_OS_ORBIT_CHROMIUM")
 class OrbitBrowser(workspace_fixture.InstalledWorkspace):
     def test_dashboard_loads_local_orbit_brand_and_remains_usable_when_narrow(self):
+        if os.environ.get("PROJECT_OS_ORBIT_BOUNDARIES") == "1":
+            self.draft_thread("layout-fixture", "Review the fictional Orbit layout fixture.")
         browser = Path(os.environ["PROJECT_OS_ORBIT_CHROMIUM"]).resolve(strict=True)
         node = shutil.which("node")
         self.assertTrue(node, "Rendered acceptance requires Node.js 22 or newer")

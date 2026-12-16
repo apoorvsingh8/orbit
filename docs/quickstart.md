@@ -1,131 +1,68 @@
-# Quickstart
+# Your first ten minutes with Orbit
 
-This walkthrough creates a disposable workspace, takes a task from blocked to ready, completes it with a local artifact, and displays the result in the dashboard. The demo runs in monitor mode and uses no external service.
+Start in the coding-agent session you already have open for your project. Use Python 3.10 or newer. Orbit keeps the toolkit installation and project workspace at separate paths.
 
-Run the commands from the Orbit checkout in a POSIX-compatible shell. Keep the same shell open so the workspace path and claim values stay available.
+## Minutes 0–3 · Add Orbit to an existing project
 
-## 1. Prepare a scratch workspace
+Give the agent your Orbit ZIP or the [public repository](https://github.com/apoorvsingh8/orbit). Paste this with your own path.
 
-Confirm Python 3.10 or newer and check that the launcher runs.
+> Set up Orbit for the project I already have open at [path]. Read START-HERE.md from the ZIP I provide or the public repository. Ask which coding tools I use. Preserve my project files, existing Orbit records, and local agent instructions. Open the workspace dashboard and show me the workspace ID and how to reopen it. Keep this to setup.
 
-```sh
-python3 --version
-./orbit --version
-./orbit --help
+Choose `codex`, `claude`, `local`, `manual`, or `none`. You can select multiple tools. Use `none` by itself for manual tracking. A preferred worker is an optional suggestion. See [setup choices and platform notes](onboarding.md).
 
-DEMO_WORKSPACE="$(mktemp -d)"
-./orbit --root "$DEMO_WORKSPACE" init quickstart
-```
-
-`--root` selects the project workspace. The CLI creates its local state under `.project-os/`. For an existing directory, use `adopt` to intentionally add project state. See [operations](operations.md) for setup and workspace management.
-
-## 2. Define two tasks
-
-Create a draft task and a review task that depends on it. Register a local operator identity for the demo.
+If you are setting up by hand, run from the extracted toolkit. Omit `--plans` when reopening an existing workspace whose preferences should stay as saved.
 
 ```sh
-./orbit --root "$DEMO_WORKSPACE" task add draft "Write the project brief"
-./orbit --root "$DEMO_WORKSPACE" task add review "Review the project brief" --depends-on draft
-./orbit --root "$DEMO_WORKSPACE" agent register local-reviewer
-./orbit --root "$DEMO_WORKSPACE" monitor
+python3 setup.py --workspace "/absolute/path/to/my-project" --plans codex,claude
 ```
 
-In the JSON output, `draft` has `"ready": true`. The review is pending with `"ready": false` until the draft is completed. Registering a worker gives the ledger an identity to assign.
+On Windows, use `python` and run the foreground dashboard command printed by setup. On a successful managed setup, open the reported `dashboard.url`. Save the `workspace`, `install_dir`, and `project.project_id` from the result. The setup process adds Orbit state and may add missing workspace-local guidance. Provider sign-in and execution are separate steps.
 
-## 3. Claim, record, and complete the work
+## Minutes 3–6 · Give the agent a useful, bounded task
 
-`assign` creates a claim tied to the current assignment. Use that exact claim for heartbeat, evidence, and completion. The commands below read the claim from the CLI's JSON using Python's standard library.
+> Read this project's Orbit workspace and existing instructions. Pick one unfinished task or propose a small next task. Show me its scope, what success looks like, and where the evidence will go. Pause for a decision before running a managed worker or making the proposed change.
+
+Open **Workspace** to see tasks, workflows, sessions, and decisions for the selected project. Check the project name before acting. If the dashboard is empty, have the agent record the agreed task and its scope. Use **Tasks** to inspect its assignment and evidence. Start with [everyday prompts and examples](everyday-work.md).
+
+## Minutes 6–10 · Review the next action and save a handoff
+
+Read the task or proposed plan and check the exact files or outputs, worker and model if applicable, limits, and acceptance checks. Approve only the reviewed revision. For managed execution Orbit checks a separate scoped grant and sufficient budget. After a run, review its verification before treating an artifact as ready. If the outcome is uncertain, review the receipt before starting a retry.
+
+> Summarize this workspace's next decision, the result we already verified, and the evidence I can reopen. Include the exact task or workflow ID and a dashboard link if Orbit supplies one.
+
+[Approval and verification walkthrough](first-workflow.md#review-a-managed-plan) · [Handoffs and item links](everyday-work.md#handoff-and-links) · [Safety and privacy](privacy-and-limits.md)
+
+## Reproduce the basics in a disposable workspace
+
+Use these commands from the extracted toolkit in a POSIX shell. They install into a new temporary directory, create and complete one locally authored task, and save an evidence file. Keep the same shell open. No provider is needed.
 
 ```sh
-DRAFT_CLAIM="$(
-  ./orbit --root "$DEMO_WORKSPACE" assign draft local-reviewer |
-    python3 -c 'import json, sys; print(json.load(sys.stdin)["claim"])'
-)"
-printf '# Project brief\n\nA small, local example.\n' > "$DEMO_WORKSPACE/brief.md"
-./orbit --root "$DEMO_WORKSPACE" heartbeat draft --claim "$DRAFT_CLAIM"
-./orbit --root "$DEMO_WORKSPACE" evidence draft brief.md --claim "$DRAFT_CLAIM"
-./orbit --root "$DEMO_WORKSPACE" complete draft --claim "$DRAFT_CLAIM"
-./orbit --root "$DEMO_WORKSPACE" monitor
+orbit_demo="$(mktemp -d)"
+workspace="$orbit_demo/project"
+install_dir="$orbit_demo/toolkit"
+python3 setup.py --workspace "$workspace" --install-dir "$install_dir" \
+  --project-id quickstart-demo --plans none --no-launch --no-browser
+
+orbit_cli="$install_dir/orbit"
+python3 "$orbit_cli" --root "$workspace" task add draft "Write the project brief"
+python3 "$orbit_cli" --root "$workspace" agent register local-author --provider manual
+claim="$(python3 "$orbit_cli" --root "$workspace" assign draft local-author |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["claim"])')"
+printf '# Project brief\n\nA small local example.\n' > "$workspace/brief.md"
+python3 "$orbit_cli" --root "$workspace" evidence draft brief.md --claim "$claim"
+python3 "$orbit_cli" --root "$workspace" complete draft --claim "$claim"
+python3 "$orbit_cli" --root "$workspace" monitor
 ```
 
-The monitor now shows `draft` as completed and `review` as ready. Evidence uses paths relative to the workspace. Completion checks that the artifact still matches the recorded digest.
-
-To finish the demo, record the review as a separate artifact.
+The monitor shows `draft` completed, with the artifact digest in `resume`. To see it in the dashboard, open the reported URL and visit **Tasks**. Stop that dashboard when you are finished.
 
 ```sh
-REVIEW_CLAIM="$(
-  ./orbit --root "$DEMO_WORKSPACE" assign review local-reviewer |
-    python3 -c 'import json, sys; print(json.load(sys.stdin)["claim"])'
-)"
-printf '# Review\n\nChecked that the brief has a heading and a summary.\n' > "$DEMO_WORKSPACE/review.md"
-./orbit --root "$DEMO_WORKSPACE" evidence review review.md --claim "$REVIEW_CLAIM"
-./orbit --root "$DEMO_WORKSPACE" complete review --claim "$REVIEW_CLAIM"
-./orbit --root "$DEMO_WORKSPACE" resume
+python3 "$install_dir/setup.py" dashboard open --workspace "$workspace" --port 0 --no-browser
+python3 "$install_dir/setup.py" dashboard stop --workspace "$workspace"
 ```
 
-Both tasks are now completed. `resume` replays the workspace event journal and shows the recorded paths and digests.
-
-## 4. Inspect the dashboard
-
-Run one service tick in monitor mode, inspect the JSON projection, then start the dashboard.
-
-```sh
-./orbit --root "$DEMO_WORKSPACE" service tick --mode monitor
-./orbit --root "$DEMO_WORKSPACE" dashboard --json
-./orbit --root "$DEMO_WORKSPACE" host-sync activity --cached
-```
-
-```sh
-./orbit --root "$DEMO_WORKSPACE" dashboard --port 8765
-```
-
-Open [http://127.0.0.1:8765](http://127.0.0.1:8765). If the port is in use, pass another port and open the updated loopback address. Stop the server with Ctrl+C.
-
-- **Tasks** shows both completed tasks. Open either task for its evidence.
-- **Desktop sync** shows runtime and persisted activity coverage. This workspace has no registered Codex thread and its activity source is disabled. `--cached` reads the projection without polling.
-- **Queue**, **Automation**, and **Missions** show their workspace records as you add them.
-
-## 5. Optional prepare a mission for review
-
-A named policy fixes the artifact path, acceptance rule, worker, and resource estimate. This example compiles a proposal for a fictional JSON summary using a placeholder local model. It stops at proposal review, before approval or execution.
-
-```sh
-cat > "$DEMO_WORKSPACE/summary-policy.json" <<'JSON'
-{
-  "schema_version": 1,
-  "agent": "local-reviewer",
-  "provider": "ollama",
-  "model": "example-model",
-  "timeout_seconds": 30,
-  "estimate": {
-    "cost_microusd": 0,
-    "tokens": 500,
-    "wall_seconds": 30,
-    "slots": 1
-  },
-  "max_repairs": 0,
-  "artifact": "outputs/summary.json",
-  "acceptance": {
-    "type": "json",
-    "required": {"summary": "string"},
-    "outcome": {"field": "summary", "equals": "Quickstart example"}
-  }
-}
-JSON
-./orbit --root "$DEMO_WORKSPACE" mission policy add summary "$DEMO_WORKSPACE/summary-policy.json"
-./orbit --root "$DEMO_WORKSPACE" mission start summarize --policy summary 'Produce the approved demo summary.'
-./orbit --root "$DEMO_WORKSPACE" mission show summarize
-./orbit --root "$DEMO_WORKSPACE" mission list
-```
-
-The proposal records the exact scope and its digest. The list shows the mission awaiting approval. Read the [missions guide](missions.md) for provider configuration, exact-plan approval, verified publication, and recovery. See [examples](../examples/) for additional starting points.
+For Windows use the [foreground instructions](../workstreams/OS02/PORTABILITY.md). For a complete scripted mission with a failed check, an authorized repair and dependent output, run [the offline inventory example](first-workflow.md#try-a-full-offline-run).
 
 ## Run the full mission offline
 
-The inventory example exercises approval, execution, repair, and publication in a temporary workspace with a scripted provider. It needs no Codex installation or model credentials.
-
-```sh
-python3 -B examples/offline_mission.py
-```
-
-The first count fails its acceptance check. An approved repair passes, then the dependent brief receives the verified count. The script checks both published files against their recorded digests. It removes the temporary workspace on exit. Pass `--keep` to retain the files and inspect the receipts locally.
+From the extracted toolkit run `python3 -B examples/offline_mission.py`. The demonstration uses a scripted provider in a temporary workspace and verifies the digests of both published artifacts. Use `--provider claude` for the scripted Claude adapter path or `--keep` to inspect the temporary records. See [the full workflow guide](first-workflow.md#try-a-full-offline-run).

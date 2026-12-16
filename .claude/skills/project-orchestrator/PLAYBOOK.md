@@ -2,10 +2,10 @@
 
 ## Set up or resume
 
-1. Open the selected project root. Read its `CLAUDE.md`, `AGENTS.md`, and `CONTEXT.md` when present. Use the checkout's executable as `PROJECT_OS` in the commands below, or use the project's configured executable on PATH. When the toolkit lives elsewhere, use its absolute path.
-2. Use `"$PROJECT_OS" --root "$workspace" init PROJECT_ID --scaffold` for a new project or `adopt PROJECT_ID --scaffold` for an existing one. For an initialized workspace, use `resume`. Review preserved scaffold collisions, and follow any instructions the existing files specify.
-3. Inspect `monitor` and `service status` before acting. They show claims, dependencies, service mode, and stale observations. Check `queue list` or `mission list` for existing work. Use exact task and claim IDs from the CLI.
-4. For manual work in this Claude Code session, stay within the claimed workspace and write scope. Verify the resulting files, capture evidence with `evidence TASK PATH --claim CLAIM`, then use `complete TASK --claim CLAIM` if the evidence satisfies acceptance.
+1. Open the selected project in Claude Code. Read its `CLAUDE.md`, `AGENTS.md`, and `CONTEXT.md` where present. Use `PROJECT-OS.md` or the setup receipt to find the durable launcher. For first use from a ZIP or checkout, follow the toolkit's `START-HERE.md` and run setup against that project. Use the user's chosen plans and `--no-launch --no-browser` for a conversation-only start. Preserve project files and identity.
+2. Open `workstreams/OS02/project-orchestrator/references/conversation.md` inside the active Orbit release for commands and payloads shared by the Codex and Claude workflows. As an installed user, find the active release via the launcher’s installation directory and its `current` file. In an extracted toolkit or checkout, use that directory directly.
+3. Send `lifecycle.onboarding.status {}` through the trusted launcher’s `command` interface and verify the project ID. Read `workspace.list`, `resume`, and `monitor` as needed. Resume an existing task or review using its exact ID and state.
+4. For work in this conversation, use the claimed write scope and the actual claim ID. Verify the resulting files, record `evidence TASK PATH --claim CLAIM`, and complete only after the agreed check passes. For repository plans, use the reviewed Orbit orchestration commands. For an optional visual review, use Orbit's exact validated link and then reread the item here.
 
 ## Use an approved Claude subscription worker
 

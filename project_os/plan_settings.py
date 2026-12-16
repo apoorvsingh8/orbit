@@ -5,7 +5,7 @@ import os
 import shutil
 import stat
 
-from .portability import WINDOWS, is_link
+from .portability import WINDOWS, file_lock, is_link, sync_directory
 from .model import require
 from .providers import CLAUDE_SUBSCRIPTION, CODEX_SUBSCRIPTION
 from .service_store import read, replace, safe_path
@@ -115,20 +115,23 @@ def public(root):
     return _public(_load(_settings_path(store)), store.root)
 
 
-def save(root, *, plans, preferred_worker=None):
+def save(root, *, plans, preferred_worker=None, expected=None):
     """Atomically replace the complete preference selection for a workspace."""
     store = Store(root)
     path = _settings_path(store)
     _, state = store.replay()
     require(state["project"] is not None, "Workspace is incomplete")
-    previous = _load(path)
-    if plans is None:
-        plans = previous["plans"]
-        if preferred_worker is None:
-            preferred_worker = previous["preferred_worker"]
-    elif isinstance(plans, str):
-        plans = [plan.strip() for plan in plans.split(",")]
-    settings = _preferences(plans, preferred_worker)
-    if not path.exists() or settings != previous:
-        replace(path, settings)
+    with file_lock(safe_path(path.with_suffix(".lock"))):
+        previous = _load(path)
+        if plans is None:
+            plans = previous["plans"]
+            if preferred_worker is None:
+                preferred_worker = previous["preferred_worker"]
+        elif isinstance(plans, str):
+            plans = [plan.strip() for plan in plans.split(",")]
+        settings = _preferences(plans, preferred_worker)
+        require(expected is None or previous == expected or previous == settings, "Saved coding plans changed")
+        if not path.exists() or settings != previous:
+            replace(path, settings)
+            sync_directory(path.parent)
     return _public(settings, store.root)

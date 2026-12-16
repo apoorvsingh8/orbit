@@ -217,6 +217,21 @@ def dashboard(install_dir, workspace, action, port):
     raise ValueError(f"Dashboard did not become ready. See {runtime / 'dashboard.log'}")
 
 
+def dashboard_for_link(install_dir, workspace, port, *, start):
+    """Reuse a verified managed dashboard or explicitly open a stopped one."""
+    from .onboarding import verify_release
+
+    verify_release(install_dir)
+    state = dashboard(install_dir, workspace, "status", port)
+    if state["status"] == "running":
+        return state["url"]
+    if state["status"] != "stopped":
+        raise ValueError("The managed dashboard is unavailable")
+    if not start:
+        return None
+    return dashboard(install_dir, workspace, "open", port)["url"]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workspace", type=Path)

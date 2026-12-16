@@ -3,11 +3,13 @@
 import importlib.util
 import json
 import os
+import selectors
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+from time import monotonic
 import unittest
 from unittest.mock import patch
 
@@ -267,6 +269,29 @@ class IsolatedProject(unittest.TestCase):
         self.assertFalse(playbook.exists())
         self.assertEqual(entry.read_text(), "# An existing skill\n")
 
+    def test_claude_upgrade_preserves_edited_skill_resources_and_project_files(self):
+        self.put("CLAUDE.md", "# Team rules\n")
+        self.put(".claude/settings.json", '{"unrelated":true}\n')
+        self.put(f"{install_skill.CLAUDE_SKILL}/SKILL.md", "# Shipped 1.8 entry\n")
+        self.put(f"{install_skill.CLAUDE_SKILL}/PLAYBOOK.md", "# Locally edited playbook\n")
+        entry, playbook, instructions = install_skill.CLAUDE_FILES
+        before = {path: (self.root / path).read_bytes()
+                  for path in (entry, playbook, instructions, ".claude/settings.json")}
+        legacy = install_skill._digest(before[entry])
+        with patch.dict(install_skill.CLAUDE_V18, {entry: legacy}):
+            preview = install_skill.install_claude_project(self.root, dry_run=True, upgrade=True)
+            self.assertEqual(preview["planned"], [entry])
+            self.assertFalse((self.root / install_skill.CLAUDE_LEDGER).exists())
+            self.assertEqual({path: (self.root / path).read_bytes() for path in before}, before)
+            upgraded = install_skill.install_claude_project(self.root, upgrade=True)
+        self.assertEqual(upgraded["updated"], [entry])
+        self.assertEqual(set(upgraded["preserved"]), {playbook, instructions})
+        self.assertEqual((self.root / entry).read_bytes(), (install_skill.CHECKOUT / entry).read_bytes())
+        self.assertEqual((self.root / playbook).read_bytes(), before[playbook])
+        self.assertEqual((self.root / instructions).read_bytes(), before[instructions])
+        self.assertEqual((self.root / ".claude/settings.json").read_bytes(), before[".claude/settings.json"])
+        self.assertEqual(install_skill.install_claude_project(self.root, upgrade=True)["updated"], [])
+
     def test_claude_project_rejects_symlinks_and_case_collisions_before_writing(self):
         self.root.mkdir()
         outside = self.root.parent / "external-claude"
@@ -294,6 +319,68 @@ class IsolatedProject(unittest.TestCase):
                     install_skill.install_claude_project(target)
         self.assertEqual(list(config.iterdir()), [])
         self.assertFalse((home / "CLAUDE.md").exists())
+
+    @unittest.skipUnless(os.environ.get("PROJECT_OS_TEST_CODEX_DISCOVERY") == "1",
+                         "installed Codex discovery test is opt-in")
+    def test_codex_app_server_discovers_and_enables_the_project_local_skill(self):
+        cli = shutil.which("codex")
+        self.assertIsNotNone(cli, "Codex is not on PATH")
+        parent = self.root / ".agents" / "skills"
+        parent.mkdir(parents=True)
+        install_skill.install_skill(parent)
+        config = self.root.parent / "codex-config"
+        config.mkdir()
+        process = subprocess.Popen(
+            [cli, "app-server", "--listen", "stdio://", "-c", "analytics.enabled=false"],
+            cwd=self.root, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "CODEX_HOME": str(config)},
+        )
+        buffered = bytearray()
+
+        def send(payload):
+            process.stdin.write(json.dumps(payload).encode("utf-8") + b"\n")
+            process.stdin.flush()
+
+        with selectors.DefaultSelector() as ready:
+            ready.register(process.stdout, selectors.EVENT_READ)
+
+            def response(identity):
+                deadline = monotonic() + 8
+                while monotonic() < deadline:
+                    while b"\n" in buffered:
+                        line, _, remainder = buffered.partition(b"\n")
+                        buffered[:] = remainder
+                        row = json.loads(line)
+                        if row.get("id") == identity:
+                            self.assertIn("result", row, "Local inventory request failed")
+                            return row["result"]
+                    if ready.select(max(0, deadline - monotonic())):
+                        content = os.read(process.stdout.fileno(), 65536)
+                        if not content:
+                            break
+                        buffered.extend(content)
+                self.fail("Timed out waiting for local Codex inventory")
+
+            try:
+                send({"id": 1, "method": "initialize", "params": {
+                    "clientInfo": {"name": "orbit-discovery-fixture", "version": "1"}}})
+                response(1)
+                send({"method": "initialized", "params": {}})
+                send({"id": 2, "method": "skills/list", "params": {"cwds": [str(self.root)], "forceReload": True}})
+                result = response(2)
+            finally:
+                process.terminate()
+                try:
+                    process.communicate(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.communicate(timeout=5)
+        scope, = result["data"]
+        self.assertEqual(Path(scope["cwd"]).resolve(), self.root.resolve())
+        entry = (parent / "project-orchestrator" / "SKILL.md").resolve()
+        local = [item for item in scope["skills"] if item.get("name") == "project-orchestrator"
+                 and item.get("path") and Path(item["path"]).resolve() == entry]
+        self.assertTrue(local and local[0]["enabled"], "The project-local skill is not in the enabled inventory")
 
     @unittest.skipUnless(os.environ.get("PROJECT_OS_TEST_CLAUDE_DISCOVERY") == "1",
                          "installed Claude Code discovery test is opt-in")

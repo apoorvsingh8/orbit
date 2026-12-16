@@ -35,7 +35,9 @@ async function refreshConsole() {
   } finally {
     state.loading = false;
     if (state === currentConsole()) {
-      renderCommandCenter(route()[0]);
+      const [page] = route();
+      renderCommandCenter(page);
+      if (page === "onboarding" && typeof renderOnboarding === "function") renderOnboarding(page);
       if (state.refreshAgain) {
         state.refreshAgain = false;
         refreshConsole();
@@ -58,9 +60,14 @@ async function submitConsoleCommand(action, payload, retryEnvelope = null) {
   const safePayload = state.scope ? {...payload, _project: state.scope} : payload;
   const envelope = retryEnvelope || {action, request_id: crypto.randomUUID(), payload: safePayload};
   state.pending = envelope;
+  state.pendingLabel = {
+    "orchestrator.plan": "Saving goal…", "orchestrator.answer": "Sending answer…",
+    "workspace.update": "Saving thread…", "governance.answer": "Sending answer…",
+    "governance.approve": "Recording approval…", "orchestrator.start": "Recording approval…"
+  }[action] || "Working…";
+  state.resultLabel = "";
   if (action !== "console.receipt") state.retry = null;
   state.error = "";
-  byId("command-announcement").textContent = "Submitting command.";
   renderCommandCenter(route()[0]);
   try {
     const response = await fetch("/api/commands", {
@@ -102,6 +109,11 @@ async function submitConsoleCommand(action, payload, retryEnvelope = null) {
       state.history = state.history.filter((entry) => entry.action !== "governance.status");
     }
     if (action === "planning.draft") state.goal = "";
+    if (!state.error) state.resultLabel = {
+      "orchestrator.plan": "Goal saved", "orchestrator.answer": "Answer sent",
+      "workspace.update": "Thread updated", "governance.answer": "Answer sent",
+      "governance.approve": "Approval recorded", "orchestrator.start": "Approval recorded"
+    }[action] || "Request complete";
     return reply.result;
   } catch {
     state.error = "The outcome could not be confirmed. Check project activity or retry the same request.";
@@ -109,8 +121,14 @@ async function submitConsoleCommand(action, payload, retryEnvelope = null) {
   } finally {
     state.pending = null;
     if (state === currentConsole()) {
-      byId("command-announcement").textContent = state.error || "Command completed. Project information is refreshing.";
       renderCommandCenter(route()[0]);
+      if (state.resultLabel && typeof window !== "undefined") {
+        clearTimeout(state.resultTimer);
+        state.resultTimer = window.setTimeout(() => {
+          state.resultLabel = "";
+          if (state === currentConsole()) renderCommandFeedback(state);
+        }, 3600);
+      }
       if (typeof afterV17Command === "function") afterV17Command(state, action);
       if (typeof refreshWorkspaceThreads === "function" && !state.error) refreshWorkspaceThreads(state);
       refresh();
@@ -135,11 +153,12 @@ function consoleAction(label, action, payload, {primary = false, disabled = fals
 }
 
 function consoleStatus(state) {
-  const summary = state.pending ? "Submitting command…" : state.error || state.fault || "";
+  const summary = state.error || state.fault || "";
   const node = element("div", null, "console-status");
   const status = element("p", summary, state.error || state.fault ? "notice" : "subtle");
   status.setAttribute("role", "status");
   node.append(status);
+  if (state.fault && !state.pending) node.append(action("Retry controls", refreshConsole));
   if (state.hold || state.retry) {
     const inspect = element("button", "Inspect earlier command");
     inspect.disabled = !writeToken(state) || Boolean(state.pending);
@@ -358,12 +377,29 @@ function consoleSection(state, key) {
 }
 
 function renderCommandCenter(page) {
-  if (typeof renderAgentWorkspace === "function" && (!document.hidden || page !== "workspace")) renderAgentWorkspace(currentConsole(), page);
-  if (typeof renderV17Conversation === "function") renderV17Conversation(currentConsole(), page);
-  const node = byId("command-center");
-  node.hidden = !consolePages.has(page);
-  if (node.hidden) return;
   const state = currentConsole();
+  const node = byId("command-center");
+  const recovery = byId("command-recovery");
+  const showCommands = consolePages.has(page);
+  const loading = renderDashboardReadState(page, showCommands, snapshot, snapshotFault, state);
+  renderCommandFeedback(state);
+  const recoveryKey = JSON.stringify([page, state.scope, state.error, state.fault, state.retry?.request_id,
+    state.hold?.request_id, state.pending?.request_id]);
+  if (recovery.key !== recoveryKey) {
+    recovery.key = recoveryKey;
+    recovery.hidden = !showCommands || !(state.error || state.fault && !snapshotFault || state.hold || state.retry);
+    if (!recovery.hidden) preserveSurfaceControls(recovery, () => recovery.replaceChildren(consoleStatus(state)));
+  }
+  if (loading) {
+    byId("workspace-v18").hidden = true;
+    byId("conversation-v17").hidden = true;
+    node.hidden = true;
+    return;
+  }
+  if (typeof renderAgentWorkspace === "function" && (!document.hidden || page !== "workspace")) renderAgentWorkspace(state, page);
+  if (typeof renderV17Conversation === "function") renderV17Conversation(state, page);
+  node.hidden = !showCommands;
+  if (node.hidden) return;
   const inComposer = node.contains(document.activeElement) && document.activeElement?.matches("textarea, input, select");
   const evidenceUnchanged = page !== "knowledge" || node.evidenceVersion === state.evidenceVersion;
   if (inComposer && node.dataset.page === page && node.dataset.scope === state.scope && !state.pending && evidenceUnchanged) return;
@@ -400,7 +436,6 @@ function renderCommandCenter(page) {
   if (node.renderSignature === signature) return;
   node.renderSignature = signature;
   const children = [];
-  if (["marketplace", "portfolio", "review"].includes(page)) children.push(consoleStatus(state));
   if (page === "overview") {
     if (state.data) {
       const welcome = consoleCard("Plan your next outcome", "Draft a workflow for review.");
@@ -420,7 +455,6 @@ function renderCommandCenter(page) {
     }
   }
   if (page === "workspace") {
-    if (state.error || state.pending || state.hold || state.retry) children.push(consoleStatus(state));
     if (typeof renderV17SessionPreview === "function") children.push(...renderV17SessionPreview(state));
   }
   if (page === "orchestrator") children.push(...renderOrchestrator(state));
@@ -444,7 +478,7 @@ function renderCommandCenter(page) {
     if (snapshot) children.push(activity(tasks, list(snapshot.workstreams)));
     children.push(pageLink("Open Desktop sync", "#desktop"));
   }
-  if (page === "capabilities") children.push(consoleStatus(state), consoleCapabilityCard(state), ...renderCapabilities(state));
+  if (page === "capabilities") children.push(consoleCapabilityCard(state), ...renderCapabilities(state));
   if (page === "knowledge") children.push(renderKnowledge(state), ...renderWorkerMemory(state));
   if (page === "inbox") {
     children.push(...renderInbox(state));
@@ -460,11 +494,11 @@ function renderCommandCenter(page) {
   if (typeof renderSubscriptionSettings === "function" && page === "settings") children.push(...renderSubscriptionSettings(state));
   if (typeof renderV17Review === "function") children.push(...renderV17Review(state, page));
   if (typeof renderV17Catalog === "function") children.push(...renderV17Catalog(state, page));
-  if ((state.hold || state.retry) && !["workspace", "agents", "orchestrator", "projects", "capabilities", "knowledge", "inbox", "deliverables", "settings", "sessions", "marketplace", "portfolio", "review"].includes(page)) {
-    children.unshift(consoleStatus(state));
-  }
   node.classList.toggle("has-command-content", children.length > 0);
-  byId("command-content").replaceChildren(...children);
+  const content = byId("command-content");
+  if (content.dataset.view !== `${state.scope}:${page}`) content.focusBookmark = null;
+  content.dataset.view = `${state.scope}:${page}`;
+  preserveSurfaceControls(content, () => content.replaceChildren(...children));
 }
 
 function recentCommand(state, action, matches = () => true) {
@@ -631,7 +665,7 @@ function renderPlan(state, plan) {
 
 function renderOrchestrator(state) {
   const plans = planCollection(state);
-  const sections = [renderGoalComposer(state), consoleStatus(state)];
+  const sections = [renderGoalComposer(state)];
   for (const plan of plans) {
     const goal = plan.goal || plan.title;
     if (!goal) continue;
@@ -673,7 +707,7 @@ function renderCapabilities(state) {
 
 function lifecyclePanels(state) {
   const card = consoleCard("Workspace tools");
-  card.append(consoleAction("Run diagnostics", "lifecycle.diagnostics", {}), consoleStatus(state));
+  card.append(consoleAction("Run diagnostics", "lifecycle.diagnostics", {}));
   const report = recentCommand(state, "lifecycle.diagnostics");
   if (report) {
     const fields = Object.entries(report).filter(([, value]) => ["string", "boolean", "number"].includes(typeof value));
@@ -714,7 +748,7 @@ function renderConsoleSettings(state) {
     pageLink("Budgets", "#budgets", "secondary-link"));
   card.append(links);
   const authority = consoleCard("Execution authority");
-  authority.append(consoleAction("Show authority and usage", "governance.status", {}), consoleStatus(state));
+  authority.append(consoleAction("Show authority and usage", "governance.status", {}));
   const report = recentCommand(state, "governance.status");
   const savedPolicy = recentCommand(state, "governance.policy");
   if (savedPolicy) authority.append(element("p", "Policy saved. Refresh authority and usage to see limits.", "subtle"));
@@ -812,7 +846,6 @@ function renderDeliverables(state) {
     node.append(copy, output);
     return node;
   }));
-  card.append(consoleStatus(state));
   return card;
 }
 
@@ -845,7 +878,7 @@ function renderInbox(state) {
   const governance = consoleSection(state, "governance");
   const grants = consoleCard("Execution decisions", "Review scope and limits before approving.");
   const allGrants = list(governance?.approvals);
-  const focused = location.hash.slice("#inbox/".length);
+  const focused = encodeURIComponent(consoleRoutePart(1));
   const selected = allGrants.find((grant) => encodeURIComponent(grant.id) === focused);
   if (focused) grants.append(pageLink("All execution decisions", "#inbox"));
   grants.append(consoleRows(focused ? (selected ? [selected] : []) : allGrants,
@@ -854,6 +887,7 @@ function renderInbox(state) {
   const questions = consoleCard("Project questions");
   questions.append(consoleRows(list(governance?.questions), "No questions recorded.", (question) => {
     const card = consoleCard(question.question);
+    card.dataset.orbitQuestion = question.id;
     if (question.answer) card.append(element("p", question.answer));
     else card.append(consoleForm(state, "governance.answer", "Post answer", [
       {id: "answer", label: "Your answer", multiline: true, maxLength: 1000}
@@ -871,7 +905,7 @@ function renderInbox(state) {
       consoleRecord(row.plan_id, [row.job, row.reason?.replaceAll("_", " "), row.at && at(row.at)].filter(Boolean).join(" · "), row.status)));
     if (notifications.has_more) updates.append(consoleAction("Next notifications", "parallel.notifications", {limit: 25, after: notifications.cursor}));
   }
-  return [consoleStatus(state), grants, questions, updates];
+  return [grants, questions, updates];
 }
 
 function renderKnowledge(state) {
@@ -882,7 +916,7 @@ function renderKnowledge(state) {
   }
   card.append(consoleForm(state, "memory.search", "Search", [
     {id: "query", label: "Search terms", maxLength: 240}
-  ]), consoleStatus(state));
+  ]));
   const result = recentCommand(state, "memory.search");
   if (result) {
     const groups = list(result.groups);
@@ -974,7 +1008,7 @@ function plannedTaskRows(state) {
 
 function renderExecutionMetrics(state) {
   const card = consoleCard("Execution activity", "Today in UTC.");
-  card.append(consoleAction("Show daily metrics", "parallel.summary", {timezone: "UTC"}), consoleStatus(state));
+  card.append(consoleAction("Show daily metrics", "parallel.summary", {timezone: "UTC"}));
   const result = recentCommand(state, "parallel.summary");
   if (result) {
     card.append(consoleFields(result, [["date", "Date"], ["dispatched_jobs", "Dispatched jobs"],

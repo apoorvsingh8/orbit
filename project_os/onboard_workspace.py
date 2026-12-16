@@ -20,6 +20,7 @@ from .portability import WINDOWS, is_link, python_command
 TOOLKIT = Path(__file__).resolve().parents[1]
 INSTALLER = Path("workstreams/OS02/install_skill.py")
 CODEX_SKILL = Path(".agents/skills/project-orchestrator")
+CODEX_SKILL_LEDGER = ".project-orchestrator-install.json"
 ROUTING = "PROJECT-OS.md"
 PLAN_IDS = frozenset({"codex", "claude", "local", "manual", "none"})
 
@@ -232,26 +233,33 @@ def _codex(installed: Path, workspace: Path) -> dict:
     if skill.is_dir() and any(skill.iterdir()):
         if is_link(entry) or (entry.exists() and not entry.is_file()):
             raise WorkspaceSetupError(f"obstructed skill entry: {entry}")
-        source = installed / "workstreams/OS02/project-orchestrator/SKILL.md"
-        matching = entry.is_file() and entry.read_bytes() == source.read_bytes()
-        return {"status": "present" if matching else "preserved", "path": str(skill),
-                "instruction": "Open the workspace in Codex and use its project-local skill. Review any existing skill before merging changes."}
+        ledger = skill / CODEX_SKILL_LEDGER
+        if is_link(ledger) or (ledger.exists() and not ledger.is_file()):
+            raise WorkspaceSetupError(f"obstructed skill installation ledger: {ledger}")
+        if not ledger.is_file():
+            source = installed / "workstreams/OS02/project-orchestrator/SKILL.md"
+            matching = entry.is_file() and entry.read_bytes() == source.read_bytes()
+            return {"status": "present" if matching else "preserved", "path": str(skill),
+                    "instruction": "Open the workspace in Codex and use its project-local skill. Review any existing skill before merging changes."}
 
     skill.parent.mkdir(parents=True, exist_ok=True)
     result = _json_command(installed / INSTALLER, "--skills-dir", str(skill.parent),
                            *(["--upgrade"] if skill.is_dir() else []))
-    return {"status": "installed", **result,
-            "instruction": "Read PROJECT-OS.md, then open the workspace in Codex with its project-local project-orchestrator skill."}
+    status = "preserved" if result["preserved"] else (
+        "installed" if result["created"] or result["updated"] else "present"
+    )
+    return {"status": status, **result,
+            "instruction": "Open this workspace in a new Codex session and use $project-orchestrator."}
 
 
 def _claude(installed: Path, workspace: Path) -> dict:
-    result = _json_command(installed / INSTALLER, "--claude-project", str(workspace))
+    result = _json_command(installed / INSTALLER, "--claude-project", str(workspace), "--upgrade")
     if result.get("preserved") or result.get("skipped"):
         status = "preserved"
     else:
-        status = "installed" if result.get("created") else "present"
+        status = "installed" if result.get("created") or result.get("updated") else "present"
     return {**result, "status": status,
-            "instruction": "Read PROJECT-OS.md, then open the workspace in Claude Code and use /project-orchestrator."}
+            "instruction": "Open this workspace in a new Claude Code session and use /project-orchestrator."}
 
 
 def install_project_skills(root: str | Path, *, plans: Iterable[str],

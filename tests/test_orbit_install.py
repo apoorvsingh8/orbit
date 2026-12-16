@@ -10,6 +10,7 @@ import sys
 import unittest
 from zipfile import ZipFile
 
+from project_os import __version__
 from test_candidate import CandidateFixture
 
 
@@ -43,7 +44,7 @@ class OrbitInstallation(CandidateFixture):
                                  capture_output=True, text=True, timeout=10)
         self.assertEqual(version.returncode, 0, version.stderr)
         self.assertEqual(version.stdout, self.invoke(self.install / "project-os", "--version").stdout)
-        self.assertRegex(version.stdout.strip(), r"^1\.8(?:[.\w-]*)$")
+        self.assertEqual(version.stdout.strip(), __version__)
         self.assertEqual(self.public_state("orbit"), self.public_state("project-os"))
 
     def test_clean_install_uses_primary_cli_and_brands_new_skills(self):

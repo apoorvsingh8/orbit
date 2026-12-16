@@ -1,10 +1,8 @@
-# Set up Orbit from the ZIP
+# Set up Orbit in your existing project
 
-Give your coding agent the unopened `Orbit-v1.8.zip` and paste:
+Give your coding agent `Orbit-v1.9.zip` or the [public repository](https://github.com/apoorvsingh8/orbit) and paste the [setup prompt](../START-HERE.md).
 
-> Set up Orbit from this ZIP for my project.
-
-Orbit is short for **Orbit by Keel Labs**. The agent inspects the archive and extracts it into a fresh folder separate from your project. If your agent cannot access the ZIP, extract it yourself and open the extracted folder in the agent. You can also run the same setup command yourself. Use Python 3.10 or later. Windows uses a local NTFS install and a foreground dashboard. [Windows foreground instructions](../workstreams/OS02/PORTABILITY.md)
+The agent inspects the archive and extracts it into a fresh folder separate from your project. If the agent needs an extracted copy, give it both that folder and your actual project path. Use Python 3.10 or later. Windows uses a local NTFS install and a foreground dashboard. [Windows foreground instructions](../workstreams/OS02/PORTABILITY.md)
 
 ## Choose the workspace and coding tools
 
@@ -44,6 +42,22 @@ The dashboard's workspace settings save preferences only. To execute a queued re
 
 Follow the [first workflow](first-workflow.md) to assign a real task and record independent evidence with the installed launcher. Open **Orchestrator** to draft a managed goal from the browser and follow the [command guide](commands-v1.md) for separate approval, scoped grants and verification.
 
+## Guided setup
+
+Use `--guided` to open the optional onboarding walkthrough in the selected workspace. The walkthrough confirms the project, tool choices and local checks, then offers a first goal. Finish records your preferences and at most one local draft. You can go back or skip and continue with your agent. Account sign-in, approving a plan, and dispatch are separate actions. An existing workspace opens normally on repeat setup unless you request the guide.
+
+```sh
+python3 setup.py --workspace "/absolute/path/to/project" --guided --no-browser
+python3 "$install_dir/setup.py" dashboard open --workspace "$workspace" --guided --no-browser
+```
+
+Use the appropriate command for initial setup or for a toolkit you already installed. With `--no-browser`, use `onboarding.url` from the response when a dashboard is listening. With `--no-launch`, ask the agent to stay in the conversation and use the CLI. On Windows start the foreground dashboard from the terminal, then append `#onboarding` to the reported loopback URL. When you finish or skip the guide, return to the same agent conversation and ask it to re-read your selected workspace. An agent can inspect the guide checkpoint without changing it.
+
+```sh
+printf '%s\n' '{"action":"lifecycle.guide.status","request_id":"inspect-setup","payload":{}}' |
+  python3 "$install_dir/orbit" --root "$workspace" command
+```
+
 ## Reopen, check, or stop the Web UI
 
 Set `workspace` to the same project path you used for setup. For a custom installation, set `installer` to that installation's `setup.py`.
@@ -76,7 +90,7 @@ Use the [browser testing guide](browser-testing.md) or [iOS Simulator testing gu
 
 ## Repeat setup or update safely
 
-For the first switch from a pre-Orbit installation, verify `Orbit-v1.8.zip` and keep both the archive and its extracted copy. Set the shell variables to the extracted toolkit, existing installation, intact archive, and reviewed SHA-256. Use the **extracted Orbit** setup script for this update. [Upgrade compatibility and path examples](compatibility.md)
+For an explicit update, verify the intended Orbit ZIP and keep both the archive and its extracted copy. Set the shell variables to the extracted toolkit, existing installation, intact archive, and reviewed SHA-256. Use the **extracted Orbit** setup script for the first switch from a pre-Orbit version. [Upgrade compatibility and path examples](compatibility.md)
 
 ```sh
 python3 "$orbit_extract/setup.py" installation update \
@@ -114,3 +128,12 @@ To let setup or `dashboard open` apply one approved archive automatically, run `
 | A selected tool is unavailable | Continue with the Web UI. Install or configure that tool separately only if you later want its execution route. |
 | The dashboard shows the wrong project | Compare its project identity with the setup JSON and run `dashboard open` with the correct canonical workspace path. |
 | You want to test setup without touching your normal install | Use a disposable workspace and a distinct `--install-dir`, add `--port 0 --no-browser`, and stop that dashboard when finished. |
+
+See [troubleshooting](troubleshooting.md) for approval, agent, and verification issues.
+
+## Remove the toolkit and keep your project
+
+1. Record each workspace path and the specific `install_dir` you want to remove. If needed, create a private [workspace backup](../workstreams/OS02/LIFECYCLE.md#workspace-commands) and keep it outside the toolkit directory.
+2. Stop each managed dashboard using `dashboard stop --workspace PATH`. On Windows, stop the foreground dashboard from its terminal with Ctrl-C. If you separately installed a macOS login monitor, use the [monitor manager to stop or uninstall it](operations.md#service-and-launchagent) before removing the toolkit.
+3. Confirm the installation directory is the toolkit path from setup. Remove that directory through your file manager when ready. Keep your project directory, `.project-os`, and workspace instructions to resume later. When you install a fresh copy, point setup at the same workspace to retain its identity.
+4. Optionally review the project-local Orbit skill directories and `PROJECT-OS.md` routing with the project owner. If they contain authored changes, keep or merge the relevant instructions before removing any files. Reinstall or reconfigure any commands that pointed at the removed toolkit.

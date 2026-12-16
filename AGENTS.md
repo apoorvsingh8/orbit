@@ -1,6 +1,6 @@
 # Working on Orbit
 
-For ZIP setup or a first install, begin with [START-HERE.md](START-HERE.md) and use the project folder the user selects.
+When a user gives you this ZIP or checkout to set up Orbit, begin with [START-HERE.md](START-HERE.md) and use the selected project folder. Return the stable launcher and workspace identity in the conversation. Resume installed work with the project-local `$project-orchestrator` skill in Codex or `/project-orchestrator` in Claude Code. Keep routine work in the conversation and use an exact Orbit link when visual review or a user decision needs it.
 
 Read [CONTEXT.md](CONTEXT.md) for the code layout and test entry points. Keep the checkout usable with Python 3.10 or later and the standard library.
 

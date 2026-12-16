@@ -2,9 +2,9 @@
 
 # Orbit by Keel Labs
 
-**One workspace for your coding agents.** Plan work, approve what agents can do, and verify what they deliver. Orbit keeps tasks, approvals, and evidence together on your machine so you can resume after a restart or hand off a project.
+**Keep working in your coding agent.** Orbit brings tasks, approvals, and evidence into one local workspace. Start from the project you already have open in Codex or Claude Code. Open the dashboard when you need to review a decision, inspect a run, or verify an artifact.
 
-[Get started](START-HERE.md) · [Workspace guide](docs/v18-workspace.md) · [CLI quickstart](docs/quickstart.md) · [MIT License](LICENSE)
+[Get started](START-HERE.md) · [First ten minutes](docs/quickstart.md) · [Everyday work](docs/everyday-work.md) · [MIT License](LICENSE)
 
 ## What you can do
 
@@ -21,7 +21,7 @@ The CLI, loopback dashboard, and agent skills work against the same local record
 
 Use a supplied Orbit ZIP or download the toolkit from the public repository. The bundled `START-HERE.md` gives the setup instructions for that copy. Paste this prompt into Codex, Claude Code, or your coding agent.
 
-> Set up Orbit from https://github.com/apoorvsingh8/orbit. Use the ZIP I provide, or download the repository's default-branch ZIP. Ask for my project folder and which coding tools or plans I use. Follow START-HERE.md from that copy, preserve existing files and installations, and open the local dashboard. If you can't open it, give me the loopback URL or the exact launch command. Keep this to setup, without model calls or sign-ins.
+> Set up Orbit for the project I already have open. Use the Orbit ZIP I provide, or download the default-branch ZIP from https://github.com/apoorvsingh8/orbit. Read START-HERE.md. Ask for my project folder and coding tools if you need them. Preserve existing project files and Orbit setup. Show me one safe next step and how to open my workspace locally. Pause before editing project files, signing in, or running a managed worker.
 
 If your agent needs an extracted folder, extract the ZIP separately from your project and share that folder. Setup keeps the toolkit separate from your workspace. The local dashboard and manual workflow work without a model account.
 
@@ -35,9 +35,9 @@ python3 setup.py --workspace "/absolute/path/to/project" --plans none
 
 ## Run a project
 
-1. Open the dashboard URL from setup and select your workspace. Enter a goal, review the proposed deliverables and acceptance checks, and approve the exact version you want to run.
-2. Use the documented offline fixture to try the workflow. For provider-backed work, register the exact worker and model, set a workspace budget, and authorize each job's scope. Managed continuity requires a reviewed fallback policy and fresh subscription evidence.
-3. Check the candidate and its independent verification before publication. If a dispatched run stops with an uncertain outcome, review the existing run and receipts before requesting another execution.
+1. In your existing coding-agent conversation, describe the outcome and what the agent may touch. Ask it to propose the next bounded task and evidence before acting.
+2. Review the workspace and exact scope in the local dashboard when you need to inspect a decision. For a managed worker, review the provider, model and budget, then authorize the exact job. Try the [offline workflow](docs/first-workflow.md#try-a-full-offline-run) first if you want a practice run.
+3. Verify the artifact and return to the same conversation to resume. If a run's outcome is uncertain, inspect its receipt before requesting another execution.
 
 From a checkout, run `./orbit --root WORKSPACE console`. For an installed copy, set `install_dir` and `workspace` from the setup receipt and use the launcher's full path.
 
@@ -54,6 +54,7 @@ To upgrade from Project OS once you have a reviewed Orbit ZIP, use the extracted
 ## Documentation
 
 - [Architecture](docs/architecture.md) and [operations](docs/operations.md) for state, telemetry, service operation, and recovery.
+- [Coding agents](docs/coding-agents.md), [privacy and limits](docs/privacy-and-limits.md), and the [glossary](docs/glossary.md) for choosing an agent and understanding what Orbit records or authorizes.
 - [Unified workspace](docs/v18-workspace.md), [conversational orchestration](docs/v17-contract.md), and [missions](docs/missions.md) for planning, scoped approvals, and delivery.
 - [Native worker sessions](docs/native-sessions.md), [integrations](docs/integrations.md), and [scoped tools](docs/scoped-tools.md) for supported execution routes.
 - [Browser testing](docs/browser-testing.md), [iOS Simulator testing](docs/ios-simulator-testing.md), and [examples](examples/) for getting started with evidence.

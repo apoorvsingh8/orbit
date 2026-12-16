@@ -70,6 +70,10 @@ def onboarding_status(root):
 
 def handle(root, action, payload):
     """Dispatch a strongly named action to an initialized local workspace."""
+    if action.startswith("lifecycle.guide."):
+        from .onboarding_guide import handle as guide
+
+        return guide(root, action, payload)
     if action not in ACTIONS:
         raise ValueError("Unknown lifecycle action")
     if not isinstance(payload, dict) or set(payload) != set(ACTIONS[action]):
