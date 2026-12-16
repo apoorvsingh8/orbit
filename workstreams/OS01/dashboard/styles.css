@@ -569,10 +569,10 @@ details[open] > summary { margin-bottom: 8px; }
   overscroll-behavior: contain;
   opacity: 0;
   transform: translateX(-24px);
-  transition: transform 185ms ease-out, opacity 150ms ease, display 185ms allow-discrete, overlay 185ms allow-discrete;
+  transition: transform 185ms ease-out, opacity 150ms ease;
 }
 .nav-drawer[open] { opacity: 1; transform: translateX(0); }
-.nav-drawer::backdrop { opacity: 0; transition: opacity 150ms ease, display 185ms allow-discrete, overlay 185ms allow-discrete; }
+.nav-drawer::backdrop { opacity: 0; transition: opacity 150ms ease; }
 .nav-drawer[open]::backdrop { opacity: 1; }
 @starting-style {
   .nav-drawer[open] { opacity: 0; transform: translateX(-24px); }

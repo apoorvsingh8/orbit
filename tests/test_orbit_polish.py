@@ -323,6 +323,11 @@ SIDEBAR_VISUAL = r"""
       .filter(button => document.getElementById(button.getAttribute('aria-controls'))?.contains(${queueLink}))`;
     const mobile = 'document.querySelector("#mobile-nav-toggle")';
     const drawer = 'document.querySelector("#mobile-nav-drawer")';
+    const drawerReleased = `!${drawer}.open && getComputedStyle(${drawer}).display === 'none'
+      && [90, document.documentElement.clientWidth - 2].every(x => {
+        const hit = document.elementFromPoint(x, 120);
+        return hit && !${drawer}.contains(hit);
+      })`;
     const themeButton = 'document.querySelector("#theme-toggle")';
     const activePage = `location.hash === '#queue' && ${queueLink}?.getAttribute('aria-current') === 'page'`;
     const sidebarVisible = node => `Boolean(${node}?.getClientRects().length && getComputedStyle(${node}).visibility === 'visible'
@@ -501,7 +506,7 @@ SIDEBAR_VISUAL = r"""
           reason: ${drawer}.returnValue})`);
         throw Error(error.message + ': ' + JSON.stringify(current));
       }
-      await waitFor(`getComputedStyle(${drawer}).display === 'none'`, 'drawer exit completes');
+      await waitFor(drawerReleased, 'closed drawer releases pointer targets inside and outside its footprint');
     }
     await press(mobile, 'Space');
     const destination = await evaluate(`Array.from(${group}.querySelectorAll('a[href]')).find(link =>
@@ -511,4 +516,5 @@ SIDEBAR_VISUAL = r"""
     await waitFor(`location.hash === ${JSON.stringify(destination)} && !${expanded(mobile)}
       && document.activeElement === document.querySelector('#page-title')`,
       'mobile destination selection closes the menu and focuses the destination title');
+    await waitFor(drawerReleased, 'route selection releases underlying page pointer targets');
 """
