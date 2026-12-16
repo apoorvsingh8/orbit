@@ -703,7 +703,7 @@ function setProjectDirectory(rows) {
 
 function renderProjectDirectory() {
   const select = byId("project-select");
-  const options = [element("option", hostProject ? `${hostProject} (host)` : "Host workspace")];
+  const options = [element("option", hostProject || "Current project")];
   options[0].value = "";
   for (const row of projectDirectory) {
     if (row.id === hostProject && row.id !== selectedProject) continue;
@@ -763,7 +763,7 @@ function switchProject(event) {
   byId("metrics").replaceChildren();
   byId("task-list").replaceChildren();
   byId("task-count").textContent = "";
-  byId("workspace").textContent = id || hostProject || "Workspace";
+  byId("workspace").textContent = id || hostProject || "Project";
   byId("search").value = "";
   byId("status-filter").value = route()[1];
   byId("dashboard-notice").hidden = true;

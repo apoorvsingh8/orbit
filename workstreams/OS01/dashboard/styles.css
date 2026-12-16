@@ -536,6 +536,8 @@ main p a[href]:not([class]) {
   max-width: 100%; line-height: 1.35;
 }
 .pill { min-height: 24px; align-self: center; }
+.project-starters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px; margin-top: 12px; }
+.project-starters > .workspace-starter { min-width: 0; margin: 0; }
 .console-actions, .console-tabs, .work-detail-heading, .console-record, .workspace-actions, .record {
   align-items: center;
 }

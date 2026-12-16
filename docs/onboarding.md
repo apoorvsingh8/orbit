@@ -140,7 +140,9 @@ See [troubleshooting](troubleshooting.md) for approval, agent, and verification 
 
 ## One dashboard for several projects
 
-Use the same installed launcher for each project. For example, run `python3 setup.py --workspace SECOND --no-launch --plans codex` from your installation. Orbit adds the folder to a private installation catalog. Existing projects join when you rerun setup with the updated installer. No directory scan is needed. Use separate folders and unique project IDs. Check the setup receipt for conflicts. Nested folders stay separate.
+Use the same installed launcher for each project. For example, run `python3 setup.py --workspace SECOND --no-launch --plans codex` from your installation. Orbit adds the folder to a private installation catalog. Existing projects join when you rerun setup with the updated installer. No directory scan is needed. Use separate sibling folders and unique project IDs. Check the setup receipt for conflicts. Two unrelated projects find each other automatically, with no `--project-hub`, and setup of one never writes to the other.
+
+Setup rejects, before writing anything, a new project folder that sits inside an existing Orbit workspace (including through a symlink) or that would enclose a registered project. The message names the overlapping project. Choose a sibling folder, or pass `--standalone` to nest on purpose. A standalone nested project stays out of automatic discovery. Repeat setup of an already initialized folder and explicit `--project-hub` links are unaffected.
 
 Choose a project from the header or ask your agent for `orbit --root FIRST projects overview`. Connected dashboards can access each project's controls. Projects keep separate task records and worker permissions. Automatic discovery never schedules background monitoring. Use `--standalone` to stay outside automatic discovery, and `--discover` to rejoin. Explicit links made using `--project-hub` or `projects add` remain independent. To hide a project from one dashboard use `orbit --root FIRST projects remove ID`. To restore it use `orbit --root FIRST projects add ID SECOND`.
 

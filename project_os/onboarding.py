@@ -395,6 +395,34 @@ def parse(argv, default_install):
     return parser.parse_args(argv)
 
 
+def reject_nested_workspace(workspace, install_dir):
+    """Refuse to create a project inside, or around, another Orbit project.
+
+    Takes resolved paths, so symlinked ancestors are judged by their real location. Reads only.
+    """
+    for parent in workspace.parents:
+        marker = parent / ".project-os"
+        if marker.is_symlink() or marker.exists():
+            owner = f"the existing Orbit workspace {parent}"
+            break
+    else:
+        owner = None
+        catalog = install_dir / "workspace-catalog.json"
+        if catalog.is_file() and not is_link(catalog):
+            from workstreams.OS03.project_registry import _load_records
+
+            for row in _load_records(catalog).values():
+                root = Path(row["root"]).resolve()
+                if root != workspace and (workspace.is_relative_to(root) or root.is_relative_to(workspace)):
+                    owner = f"the registered project {row['id']!r} at {root}"
+                    break
+    if owner:
+        raise ValueError(
+            f"{workspace} overlaps {owner}. Orbit projects must be independent sibling folders. "
+            "Choose a separate folder outside it, or pass --standalone to intentionally keep this "
+            "nested project out of automatic discovery.")
+
+
 def agent_plans(workspace, install_dir):
     from . import plan_settings
 
@@ -514,6 +542,9 @@ def main(*, source, default_install=None, argv=None):
             from .model import identifier
 
             from . import team_policy
+            if (not args.standalone and not args.project_hub
+                    and not (workspace / ".project-os").exists() and not is_link(workspace / ".project-os")):
+                reject_nested_workspace(workspace, install_dir)
             if args.project_hub:
                 from workstreams.OS03.project_registry import ProjectRegistry
                 from .store import Store

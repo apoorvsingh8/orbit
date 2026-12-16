@@ -256,28 +256,38 @@ function consoleRecord(title, description, chip) {
 }
 
 function consoleProjects() {
-  const card = consoleCard("Projects");
-  const prompt = "Set up another project with this Orbit installation. Ask me for the folder and plans. Use the installed setup.py with --workspace NEW_FOLDER --no-launch. Preserve existing settings and confirm discovery with projects overview.";
-  const add = workspaceStarter(prompt, "Add a project from chat", "Copy setup request");
-  const more = element("details", null, "console-disclosure");
-  more.append(element("summary", "Set up another project"), add);
-  const projects = [{id: hostProject, label: hostProject, host: true}, ...projectDirectory.filter(({id}) => id !== hostProject)];
-  card.append(consoleRows(projects.filter(({id}) => id), "No workspaces are available.", (row) => {
-    const active = selectedProject ? row.id === selectedProject : row.host;
-    const node = consoleRecord(row.label || row.name || row.id, row.host ? "Host workspace" : row.id);
-    if (active) node.append(badge("current", "Current workspace"));
+  // The page heading already says "Projects"; the card is labelled for assistive tech without repeating it.
+  const card = consoleCard();
+  card.setAttribute("aria-label", "All projects");
+  const setup = "Use the installed Orbit setup.py with --workspace FOLDER --no-launch (choose plans with me) and rely on automatic project discovery; never add the folder to another project's roots. Afterwards run projects overview to verify it is listed as its own project.";
+  const fresh = workspaceStarter("Create a new Orbit project. Ask me for the project name and where to create it. Make a fresh, empty, independent folder outside every existing workspace, never inside or containing another project. " + setup,
+    "New project", "Copy new project prompt", true);
+  const existing = workspaceStarter("Add an existing folder as an Orbit project. Ask me for the folder path. It must be its own separate folder, not nested in or containing another workspace. Keep all its files, data and settings as they are; do not move, copy or reset anything. " + setup,
+    "Add existing project", "Copy add existing prompt", true);
+  const actions = element("div", null, "project-starters");
+  fresh.firstElementChild.after(element("p", "Copy, then paste into your agent; it asks for the name and location.", "subtle"));
+  existing.firstElementChild.after(element("p", "Copy, then paste into your agent; it asks for the folder path.", "subtle"));
+  actions.append(fresh, existing);
+  const seen = new Set();
+  const projects = [{id: hostProject, label: hostProject, served: true}, ...projectDirectory.filter(({id}) => id !== hostProject)]
+    .filter(({id}) => id && !seen.has(id) && seen.add(id));
+  card.append(consoleRows(projects, "No projects are available yet. Use New project or Add existing project below.", (row) => {
+    const active = selectedProject ? row.id === selectedProject : Boolean(row.served);
+    const name = row.label || row.name || row.id;
+    const node = consoleRecord(name, row.label && row.label !== row.id ? row.id : "");
+    if (active) node.append(badge("current", "Current project"));
     else {
-      const button = element("button", "Open workspace", "secondary-button");
+      const button = element("button", "Open project", "secondary-button");
       button.type = "button";
+      button.setAttribute("aria-label", `Open project ${name}`);
       button.addEventListener("click", () => {
-        switchProject({target: {value: row.host ? "" : row.id}});
+        switchProject({target: {value: row.served ? "" : row.id}});
         location.hash = "#workspace";
       });
       node.append(button);
     }
     return node;
-  }));
-  card.append(more);
+  }), actions);
   return card;
 }
 
@@ -714,7 +724,9 @@ function renderCapabilities(state) {
 }
 
 function lifecyclePanels(state) {
-  const card = consoleCard("Workspace tools");
+  const scope = selectedProject || hostProject || "current project";
+  const card = consoleCard("Current project tools", `Apply only to ${scope}, not to every project.`);
+  card.classList.add("project-scoped");
   card.append(consoleAction("Run diagnostics", "lifecycle.diagnostics", {}));
   const report = recentCommand(state, "lifecycle.diagnostics");
   if (report) {
