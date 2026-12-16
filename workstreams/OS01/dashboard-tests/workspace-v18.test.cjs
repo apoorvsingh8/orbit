@@ -16,7 +16,8 @@ function loadWorkspace(overrides = {}) {
   };
   const helpers = runInNewContext(`${conversationHelpers}\n${source}
     ({workspaceStarter, workspacePriorityRows, workspaceSelection, workspaceClient, clearWorkspaceView, loadWorkspaceThread,
-      workspaceApproved, workspaceRunSummary, workspaceAutoDrives, workspaceWakeSummary, workspaceRowLabel, v17GoalLabel})`, context);
+      workspaceApproved, workspaceRunSummary, workspaceAutoDrives, workspaceWakeSummary, workspaceRowLabel, v17GoalLabel,
+      workspaceOverviewModel, workspaceTaskPrompt, workspaceClearMessage})`, context);
   return {state, ...helpers};
 }
 
@@ -112,6 +113,83 @@ test("approval_expires from list_runs counts as approval and scheduler suppresse
   assert.doesNotMatch(workspaceRunSummary(run, wake).text, /choose Advance/);
   assert.equal(workspaceAutoDrives(run, {...wake, runner_active: false}), false);
   assert.equal(workspaceAutoDrives(run, {...wake, scope: ["other"]}), false);
+});
+
+test("three of four done with one ready task leads with that task, unassigned, and no invented decision", () => {
+  const {workspaceOverviewModel, workspaceTaskPrompt} = loadWorkspace();
+  const pool = [
+    {id: "t1", title: "Design", status: "completed", evidence: [{path: "a.md"}]},
+    {id: "t2", title: "Build", status: "completed"},
+    {id: "t3", title: "Test", status: "completed"},
+    {id: "t4", title: "Ship release", status: "pending", ready: true, dependencies: ["t2", "t3"]}
+  ];
+  const model = workspaceOverviewModel(pool, null);
+  assert.equal(model.done.length, 3);
+  assert.equal(model.total, 4);
+  assert.deepEqual([...model.ready.map((task) => task.title)], ["Ship release"]);
+  assert.equal(model.ready[0].agent, undefined);
+  for (const key of ["needs", "running", "assigned", "waiting", "paused"]) assert.equal(model[key].length, 0, key);
+  const prerequisites = model.prerequisites(model.ready[0]);
+  assert.deepEqual([...prerequisites], ["Build", "Test"]);
+  const prompt = workspaceTaskPrompt(model.ready[0], prerequisites);
+  assert.match(prompt, /"Ship release" \(id t4\)/);
+  assert.match(prompt, /records these prerequisites as complete: Build, Test/);
+  assert.match(prompt, /do not start any other task/);
+  assert.match(prompt, /real-world requirement.*verify it is actually satisfied before starting/);
+  assert.match(prompt, /Delegate the work to Orbit workers/);
+  assert.match(workspaceTaskPrompt({id: "x", title: "Open"}, []), /records no prerequisites/);
+  assert.doesNotMatch(workspaceTaskPrompt({id: "x", title: "Open"}, []), /already complete|has no prerequisites/);
+});
+
+test("finished tasks sort by newest known time, undated ones last in original order", () => {
+  const {workspaceOverviewModel} = loadWorkspace();
+  const model = workspaceOverviewModel([
+    {id: "u1", status: "completed"},
+    {id: "old", status: "completed", completed_at: "2026-12-01T00:00:00Z"},
+    {id: "u2", status: "done", completed_at: "garbage"},
+    {id: "new", status: "completed", finished_at: "2026-12-15T00:00:00Z"},
+    {id: "mid", status: "completed", completed_at: "2026-12-10T00:00:00Z"}
+  ], null);
+  assert.deepEqual([...model.done.map((task) => task.id)], ["new", "mid", "old", "u1", "u2"]);
+});
+
+test("paused tasks are grouped, and an all-done state needs every task done", () => {
+  const {workspaceOverviewModel} = loadWorkspace();
+  const model = workspaceOverviewModel([
+    {id: "a", title: "A", status: "completed"}, {id: "b", title: "B", status: "paused"}
+  ], null);
+  assert.deepEqual([...model.paused.map((task) => task.id)], ["b"]);
+  assert.notEqual(model.done.length, model.total);
+  const runPaused = workspaceOverviewModel([{id: "c", status: "pending"}], {status: "paused"});
+  assert.equal(runPaused.paused.length, 1);
+});
+
+test("clear message never says nothing needs you and only reports idle workers when verified", () => {
+  const {workspaceOverviewModel, workspaceClearMessage} = loadWorkspace();
+  const model = workspaceOverviewModel([{id: "t", status: "pending", ready: true}], null);
+  const known = {sessionsKnown: true, liveSessions: 0, queued: false};
+  assert.equal(workspaceClearMessage(model, known), "No worker is running. One task is ready.");
+  assert.equal(workspaceClearMessage(model, {...known, sessionsKnown: false}), "No open decisions recorded.");
+  assert.equal(workspaceClearMessage(model, {...known, liveSessions: 1}), "No open decisions recorded.");
+  assert.equal(workspaceClearMessage(model, {...known, queued: true}), "No open decisions recorded.");
+  const none = workspaceOverviewModel([], null);
+  assert.equal(workspaceClearMessage(none, known), "No open decisions recorded.");
+  assert.doesNotMatch(source, /Nothing needs you right now/);
+});
+
+test("assigned is not running and waiting tasks name what they wait for", () => {
+  const {workspaceOverviewModel} = loadWorkspace();
+  const model = workspaceOverviewModel([
+    {id: "a", title: "Draft", status: "assigned", agent: "writer"},
+    {id: "b", title: "Run", status: "running", agent: "runner"},
+    {id: "c", title: "Publish", status: "pending", ready: false, dependencies: ["a"]},
+    {id: "d", title: "Blocked alone", status: "pending", ready: false}
+  ], null);
+  assert.deepEqual([...model.assigned.map((task) => task.id)], ["a"]);
+  assert.deepEqual([...model.running.map((task) => task.id)], ["b"]);
+  assert.equal(model.waiting[0].reason, "Waiting for Draft");
+  assert.equal(model.waiting[1].reason, "Not ready to start");
+  assert.equal(model.needs.length, 0);
 });
 
 test("the starter copies the visible agent request and supports manual copying after denial", async () => {

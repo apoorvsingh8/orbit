@@ -459,9 +459,8 @@ function renderWorkspaceOverview(state, overview, {name, tasks, sessions, sessio
   const active = [...live].sort((a, b) => rank(b) - rank(a))[0];
   const runTasks = list(active?.tasks);
   const pool = runTasks.length ? runTasks : tasks;
-  const byId = new Map(pool.map((task) => [task.id, task]));
-  const counts = {needs: 0, running: 0, planned: 0, waiting: 0, paused: 0, done: 0};
-  for (const task of pool) counts[workspaceTaskGroup(task, byId, runTasks.length ? active : null)] += 1;
+  const model = workspaceOverviewModel(pool, runTasks.length ? active : null);
+  const runDriven = runTasks.length > 0;
   // Human label only: the workspace projection title or run title. Never the goal transcript.
   const projected = active && rows.find((row) => row.kind === "orchestrator" && row.source_id === active.id);
   // Order: user-chosen title, run title, then the projected title (which may be a generic Run ID).
@@ -473,7 +472,7 @@ function renderWorkspaceOverview(state, overview, {name, tasks, sessions, sessio
   const wakeView = active && !needsAnswer ? workspaceWakeSummary(active, wake) : null;
   const queueView = workspaceQueueSummary(typeof snapshot !== "undefined" ? snapshot?.team_queue : null);
   const inputRows = rows.filter(workspaceNeedsInput).length;
-  counts.needs = Math.max(counts.needs, inputRows, active?.attention || list(active?.questions).some((q) => q.status === "open") ? 1 : 0);
+  const runNeeds = Boolean(active?.attention || list(active?.questions).some((q) => q.status === "open"));
   const allowed = active && (active.status === "paused" ? "resume"
     : ((active.status === "ready" && workspaceApproved(active))
       || active.status === "awaiting_review") ? "pause" : "");
@@ -481,14 +480,15 @@ function renderWorkspaceOverview(state, overview, {name, tasks, sessions, sessio
   const mayWrite = Boolean(writeToken(state));
   const busy = Boolean(state.pending || state.retry || state.hold);
   const key = JSON.stringify([name, tasks, sessions?.available, sessionRows.map((r) => [r.id, r.status]), projectDirectory,
-    active && [active.id, goalLabel, active.status, active.attention, workspaceApprovalExpiry(active), runTasks.map((t) => [t.id, t.status, t.dependencies, t.ready])],
-    counts, allowed, mayWrite, busy, wakeView, queueView]);
+    active && [active.id, goalLabel, active.status, active.attention, workspaceApprovalExpiry(active), runTasks.map((t) => [t.id, t.title, t.agent, t.status, t.dependencies, t.ready, t.completed_at, t.finished_at])],
+    inputRows, runNeeds, allowed, mayWrite, busy, wakeView, queueView]);
   if (overview.signature === key) return;
   overview.signature = key;
   overview.classList.toggle("project-summary-idle", !active);
 
   const header = element("div", null, "workspace-section-heading");
-  header.append(element("h2", name), summary ? badge(active.status, summary.label) : badge("current", `${counts.done} of ${tasks.length} tasks done`));
+  header.append(element("h2", name));
+  if (summary) header.append(badge(active.status, summary.label));
   const goal = element("div", null, "project-goal");
   if (active) {
     goal.append(element("p", "Current goal", "project-kicker"),
@@ -507,58 +507,196 @@ function renderWorkspaceOverview(state, overview, {name, tasks, sessions, sessio
       `orchestrator.${allowed}`, {id: active.id}));
     if (!mayWrite) controls.append(element("span", "Read-only view", "subtle"));
     goal.append(controls);
-  } else {
-    goal.append(element("p", "Current goal", "project-kicker"), element("h3", "No active goal", "project-goal-title"),
-      element("p", "Send your coding agent the outcome you want in chat. Orbit drafts a plan for you to review before any work starts.", "project-next"));
   }
-  // Status at a glance: header badge and task counts come before the goal detail.
+  const block = (label, tone) => {
+    const node = element("section", null, `project-block${tone ? ` project-block-${tone}` : ""}`);
+    node.setAttribute("aria-label", label);
+    node.append(element("h3", label, "project-block-title"));
+    return node;
+  };
+  // Run tasks have no ledger entry to open, so they link to their goal instead of a broken detail view.
+  const taskEntry = (task) => runDriven && active
+    ? pageLink(task.title || task.id, `#orchestrator/${encodeURIComponent(active.id)}`, "project-task-link")
+    : taskButton(task);
+  const taskRow = (task, note, tone) => {
+    const row = element("div", null, "project-task");
+    row.append(taskEntry(task));
+    if (note) row.append(element("span", note, "subtle project-task-note"));
+    if (tone) row.append(badge(tone.key, tone.label));
+    return row;
+  };
+  const hasTasks = model.total > 0;
   overview.replaceChildren(header);
-  if (pool.length) {
-    const stats = element("dl", null, "project-stats");
-    for (const [group, label] of [["needs", "Needs input"], ["running", "Running"], ["planned", "Planned"],
-      ["waiting", "Waiting"], ["paused", "Paused"], ["done", "Done"]]) {
-      const cell = element("div", null, `project-stat${counts[group] && group === "needs" ? " project-stat-alert" : ""}`);
-      cell.append(element("dt", label), element("dd", String(counts[group])));
-      cell.title = {waiting: "Waiting on other tasks to finish first", planned: "Ready to start",
-        needs: "Needs a decision or answer from you"}[group] || label;
-      stats.append(cell);
-    }
-    overview.append(stats);
-  }
-  overview.append(goal);
-  if (queueView) {
-    const queue = element("div", null, "project-queue");
-    queue.setAttribute("aria-label", "Worker queue");
-    queue.append(element("p", queueView.text, "subtle"));
-    for (const worker of queueView.workers) {
-      queue.append(pageLink(`${worker.task} · ${worker.session}`, `#sessions/${encodeURIComponent(worker.session)}`, "secondary-link"));
-    }
-    overview.append(queue);
+  if (hasTasks) {
+    const progress = element("div", null, "project-progress");
+    const bar = element("progress");
+    bar.max = model.total;
+    bar.value = model.done.length;
+    bar.setAttribute("aria-label", `${model.done.length} of ${model.total} tasks done`);
+    progress.append(bar, element("span", `${model.done.length} of ${model.total} done`, "subtle"));
+    overview.append(progress);
   }
 
-  const outcome = element("div", null, "project-outcome");
-  if (active) {
-    outcome.append(pageLink("New workflow", "#orchestrator/new", "secondary-link"));
-  } else {
-    outcome.append(workspaceStarter(workspaceAutoPrompt, "Describe an outcome in chat", "Copy prompt for your agent", true),
-      pageLink("Or open New workflow", "#orchestrator/new", "secondary-link"));
+  // 1. What needs me: only real blocks and decisions, never invented ones.
+  const needs = block("Needs you", "alert");
+  let needCount = 0;
+  if (runNeeds && summary) {
+    needs.append(element("p", summary.text, "project-next"), pageLink(summary.link.label, summary.link.url, "console-primary-link"));
+    needCount += 1;
   }
-  overview.append(outcome);
+  if (inputRows) {
+    needs.append(pageLink(`${inputRows} decision${inputRows === 1 ? "" : "s"} waiting · Open inbox`, "#inbox", "secondary-link"));
+    needCount += 1;
+  }
+  for (const task of model.needs.slice(0, 3)) {
+    needs.append(taskRow(task, "Blocked or waiting on your input", {key: "needs_input", label: "Needs input"}));
+    needCount += 1;
+  }
+  if (needCount) overview.append(needs);
+
+  // 2. What is running and who.
+  const workers = [...model.running.map((task) => ({task, assigned: false})), ...model.assigned.map((task) => ({task, assigned: true}))];
+  const liveSessions = sessionRows.filter((row) => workspaceRunning.has(row.status) && row.status !== "assigned" && typeof row.id === "string");
+  if (!needCount) {
+    overview.append(element("p", workspaceClearMessage(model, {sessionsKnown: Boolean(sessions) && sessions.available !== false,
+      liveSessions: liveSessions.length, queued: Boolean(queueView)}), "project-clear"));
+  }
+  if (active || workers.length || liveSessions.length || queueView) {
+    const running = block(workers.some((item) => !item.assigned) || liveSessions.length ? "Running now" : "In progress");
+    if (active) running.append(goal);
+    for (const {task, assigned} of workers) {
+      const who = task.agent ? `${assigned ? "Assigned to" : "Worker"} ${task.agent}` : "No worker named";
+      running.append(taskRow(task, assigned ? `${who} · not confirmed running${task.stale ? " · stale" : ""}` : who,
+        assigned ? {key: task.stale ? "stale" : "assigned", label: task.stale ? "Stale" : "Assigned"} : {key: "running", label: "Running"}));
+    }
+    for (const session of liveSessions.slice(0, 5)) {
+      const label = [session.task, session.provider].filter((part) => typeof part === "string" && part).join(" · ") || session.id;
+      running.append(pageLink(`Session · ${label}`, `#sessions/${encodeURIComponent(session.id)}`, "secondary-link"));
+    }
+    if (queueView) {
+      const queue = element("div", null, "project-queue");
+      queue.setAttribute("aria-label", "Worker queue");
+      queue.append(element("p", queueView.text, "subtle"));
+      for (const worker of queueView.workers) {
+        queue.append(pageLink(`${worker.task} · ${worker.session}`, `#sessions/${encodeURIComponent(worker.session)}`, "secondary-link"));
+      }
+      running.append(queue);
+    }
+    overview.append(running);
+  }
+
+  // 3. What is next and why anything is waiting.
+  const next = model.ready[0];
+  if (next) {
+    const section = block("Up next");
+    const meta = element("div", null, "project-next-meta");
+    meta.append(badge("ready", "Ready to start"),
+      element("span", next.agent ? `Assigned to ${next.agent} · not started` : "No worker assigned", "subtle"));
+    const title = element("div", null, "project-task project-task-lead");
+    title.append(taskEntry(next), meta);
+    section.append(title);
+    const prerequisites = model.prerequisites(next);
+    if (prerequisites.length) section.append(element("p", `Prerequisites done: ${prerequisites.join(", ")}`, "subtle"));
+    if (!runDriven) {
+      section.append(workspaceStarter(workspaceTaskPrompt(next, prerequisites), "Ask your agent to start it",
+        "Copy request for this task", true));
+    } else if (active) {
+      section.append(pageLink(summary.link.label, summary.link.url, "secondary-link"));
+    }
+    if (model.ready.length > 1) section.append(element("p", `${model.ready.length - 1} more ready after this.`, "subtle"));
+    overview.append(section);
+  }
+  if (model.waiting.length) {
+    const section = block("Waiting");
+    for (const {task, reason} of model.waiting.slice(0, 3)) section.append(taskRow(task, reason, {key: "pending", label: "Waiting"}));
+    if (model.waiting.length > 3) section.append(element("p", `${model.waiting.length - 3} more waiting. Open Tasks for the full list.`, "subtle"));
+    overview.append(section);
+  }
+  if (model.paused.length) {
+    const section = block("Paused");
+    for (const task of model.paused.slice(0, 3)) section.append(taskRow(task, "Paused. Nothing runs until resumed.", {key: "paused", label: "Paused"}));
+    if (model.paused.length > 3) section.append(element("p", `${model.paused.length - 3} more paused. Open Tasks for the full list.`, "subtle"));
+    overview.append(section);
+  }
+  if (!hasTasks && !active) {
+    const outcome = element("div", null, "project-outcome");
+    outcome.append(element("p", "Nothing is planned yet. Send your coding agent the outcome you want; Orbit drafts a plan for you to review before any work starts.", "project-next"),
+      workspaceStarter(workspaceAutoPrompt, "Describe an outcome in chat", "Copy prompt for your agent", true),
+      pageLink("Or open New workflow", "#orchestrator/new", "secondary-link"));
+    overview.append(outcome);
+  } else if (hasTasks && model.done.length === model.total && !needCount && !active) {
+    const outcome = element("div", null, "project-outcome");
+    outcome.append(element("p", "All tasks are done. Describe the next outcome in chat to plan more work.", "project-next"),
+      workspaceStarter(workspaceAutoPrompt, "Plan what comes next", "Copy prompt for your agent", true));
+    overview.append(outcome);
+  }
+
+  // 4. What finished, with whatever evidence and timing the snapshot records.
+  if (model.done.length) {
+    const section = block("Finished");
+    for (const task of model.done.slice(0, 3)) {
+      const evidence = list(task.evidence);
+      const stamp = task.completed_at || task.finished_at;
+      const note = [stamp && Number.isFinite(Date.parse(stamp)) ? workspaceWhen(stamp) : "",
+        evidence.length ? `${evidence.length} artifact${evidence.length === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ");
+      section.append(taskRow(task, note, {key: "completed", label: "Done"}));
+    }
+    if (model.done.length > 3) section.append(element("p", `${model.done.length - 3} earlier completed. Open Tasks for all.`, "subtle"));
+    overview.append(section);
+  }
 
   const links = element("div", null, "workspace-actions project-links");
   links.append(pageLink("Tasks · " + tasks.length, "#tasks", "secondary-link"),
     pageLink(sessions?.available === false || !sessions ? "Sessions" : "Sessions · " + sessionRows.length, "#sessions", "secondary-link"),
-    pageLink("Projects · " + (1 + projectDirectory.filter((p) => p.id !== hostProject).length), "#projects", "secondary-link"));
+    pageLink("Projects · " + (1 + projectDirectory.filter((p) => p.id !== hostProject).length), "#projects", "secondary-link"),
+    pageLink("New workflow", "#orchestrator/new", "secondary-link"));
   overview.append(links);
-  const open = tasks.filter((t) => t.status !== "completed");
-  for (const task of open.slice(0, 3)) {
-    const row = element("div", null, "project-task");
-    row.append(taskButton(task));
-    if (task.agent) row.append(element("span", task.agent, "subtle"));
-    row.append(badge(taskStatus(task)));
-    overview.append(row);
+}
+
+// Pure grouping of the task pool into the five owner questions. "assigned" is never "running".
+function workspaceOverviewModel(pool, run) {
+  const index = new Map(pool.map((task) => [task.id, task]));
+  const model = {total: pool.length, needs: [], running: [], assigned: [], ready: [], waiting: [], paused: [], done: []};
+  const finished = (id) => ["completed", "done"].includes(index.get(id)?.status);
+  const name = (id) => index.get(id)?.title || id;
+  for (const task of pool) {
+    const group = workspaceTaskGroup(task, index, run);
+    if (group === "running") model[task.status === "assigned" ? "assigned" : "running"].push(task);
+    else if (group === "planned") model.ready.push(task);
+    else if (group === "waiting") {
+      const unmet = list(task.dependencies).filter((dep) => !finished(dep));
+      const reason = unmet.length ? `Waiting for ${unmet.map(name).join(", ")}`
+        : run && run.status === "ready" ? "Waiting for plan approval" : "Not ready to start";
+      model.waiting.push({task, reason});
+    } else model[group].push(task);
   }
-  if (open.length > 3) overview.append(element("p", `Showing 3 of ${open.length} open tasks. Use Tasks above for the full list.`, "subtle"));
+  model.prerequisites = (task) => list(task.dependencies).filter(finished).map(name);
+  // Newest recorded completion first; tasks without a parseable time keep their order after dated ones.
+  const stamp = (task) => Date.parse(task.completed_at || task.finished_at || "");
+  model.done = model.done.map((task, order) => ({task, order, time: stamp(task)}))
+    .sort((a, b) => (Number.isFinite(b.time) - Number.isFinite(a.time)) || (Number.isFinite(a.time) && Number.isFinite(b.time) ? b.time - a.time : 0) || a.order - b.order)
+    .map((entry) => entry.task);
+  return model;
+}
+
+// Only claims a task is ready with no worker when nothing is known to be running or queued.
+function workspaceClearMessage(model, {sessionsKnown, liveSessions, queued}) {
+  const idle = sessionsKnown && !liveSessions && !queued && !model.running.length && !model.assigned.length;
+  if (idle && model.ready.length) {
+    return `No worker is running. ${model.ready.length === 1 ? "One task is" : `${model.ready.length} tasks are`} ready.`;
+  }
+  return "No open decisions recorded.";
+}
+
+// A request for exactly one task. Copying it never launches anything.
+function workspaceTaskPrompt(task, prerequisites = []) {
+  const label = task.title || task.id;
+  const needs = prerequisites.length ? `Orbit records these prerequisites as complete: ${prerequisites.join(", ")}. Confirm that before you begin.`
+    : "Orbit records no prerequisites for it.";
+  return `Use this project's installed Orbit. Work only on the task "${label}" (id ${task.id}). ${needs} `
+    + "If the title names a real-world requirement (an account, access, approval, purchase or external system), verify it is actually satisfied before starting and ask me if it is not. "
+    + "Delegate the work to Orbit workers rather than doing it yourself. "
+    + "Show me your plan before starting, do not start any other task, and record evidence when you finish.";
 }
 
 function renderWorkspaceAttention(state, mount, rows) {

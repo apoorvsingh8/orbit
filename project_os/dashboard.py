@@ -122,6 +122,18 @@ def queue_status(root):
         return {"state": "unavailable"}
 
 
+def task_snapshots(state, report):
+    """Monitor rows plus display fields; completed_at comes only from each completed task's own state."""
+    rows = []
+    for row in report["tasks"]:
+        task = state["tasks"][row["id"]]
+        item = {**row, **{key: task[key] for key in ("title", "dependencies", "evidence")}}
+        if task["status"] == "completed" and task.get("completed_at"):
+            item["completed_at"] = task["completed_at"]
+        rows.append(item)
+    return rows
+
+
 def status(root, *, federation=True):
     from .service import freshness, snapshot
 
@@ -142,8 +154,7 @@ def status(root, *, federation=True):
                    activity_updated_at=activity.get("updated_at"),
                    activity_freshness=activity.get("state", "unobserved"))
     report = monitor(state, observed, 900)
-    tasks = [{**row, **{key: state["tasks"][row["id"]][key]
-                        for key in ("title", "dependencies", "evidence")}} for row in report["tasks"]]
+    tasks = task_snapshots(state, report)
     return {"schema_version": 1, "observed_at": observed, "project": state["project"],
             "tasks": tasks, "agents": list(state.get("agents", {}).values()),
             "releases": list(state["releases"].values()), "workstreams": rows,
