@@ -2,6 +2,7 @@
 
 from contextlib import closing
 import json
+from hashlib import sha256
 import os
 from pathlib import Path
 import queue
@@ -118,8 +119,14 @@ class PortabilityTests(unittest.TestCase):
                  "--output", archive, "--release-manifest")
         source = self.fixture / "ZIP source"
         with ZipFile(archive) as package:
+            self.assertTrue({"docs/first-workflow.md", "docs/integrations.md", "docs/native-sessions.md",
+                             "docs/v17-repository.md", "docs/v17-quality.md", "workstreams/OS05/INTELLIGENCE-v17.md"}
+                            .issubset(package.namelist()))
             package.extractall(source)
         workspace = self.fixture / "Démonstration's workspace"
+        workspace.mkdir()
+        original = workspace / "README.md"
+        original.write_text("An existing project\n", encoding="utf-8")
         install = self.fixture / "Durable toolkit"
         launch = [] if os.name == "nt" else ["--no-launch"]
         receipt = self.cli(source / "setup.py", "--workspace", workspace, "--install-dir", install,
@@ -132,7 +139,10 @@ class PortabilityTests(unittest.TestCase):
         self.assertEqual(receipt["settings"]["preferred_worker"], "claude")
         self.assertEqual(receipt["skills"]["codex"]["status"], "installed")
         self.assertEqual(receipt["skills"]["claude"]["status"], "installed")
+        self.assertEqual(original.read_text(encoding="utf-8"), "An existing project\n")
+        self.assertEqual(receipt["first_workflow"]["guide"], "docs/first-workflow.md")
         setup = install / "setup.py"
+        launcher = install / "project-os"
         command = {"action": "lifecycle.templates.apply", "request_id": "platform-template",
                    "payload": {"template": "software"}}
         result = self.cli(install / "project-os", "--root", workspace, "command",
@@ -141,6 +151,26 @@ class PortabilityTests(unittest.TestCase):
         self.assertEqual(result["result"]["status"], "created")
         self.assertEqual(self.cli(install / "project-os", "--root", workspace, "command",
                                   input=json.dumps(command)), result)
+
+        status = self.cli(launcher, "--root", workspace, "command", input=json.dumps({
+            "action": "lifecycle.onboarding.status", "request_id": "first-workflow-status", "payload": {},
+        }))
+        self.assertTrue(status["ok"], status)
+        self.assertEqual(status["result"]["platform"]["managed_dashboard"], os.name == "posix")
+        self.assertEqual(status["result"]["routing"], "PROJECT-OS.md")
+
+        self.cli(launcher, "--root", workspace, "task", "add", "first-task", "Verify existing project adoption")
+        self.cli(launcher, "--root", workspace, "agent", "register", "author", "--provider", "manual")
+        claim = self.cli(launcher, "--root", workspace, "assign", "first-task", "author")["claim"]
+        record = workspace / "review.md"
+        record.write_text("Verified retained project file SHA-256: " + sha256(original.read_bytes()).hexdigest(),
+                          encoding="utf-8")
+        self.cli(launcher, "--root", workspace, "evidence", "first-task", record.name, "--claim", claim)
+        self.cli(launcher, "--root", workspace, "complete", "first-task", "--claim", claim)
+        ledger = self.cli(launcher, "--root", workspace, "resume")
+        self.assertEqual(ledger["tasks"]["first-task"]["status"], "completed")
+        evidence, = ledger["tasks"]["first-task"]["evidence"]
+        self.assertEqual(evidence["sha256"], sha256(record.read_bytes()).hexdigest())
 
         backup = {"action": "lifecycle.backup.create", "request_id": "platform-backup",
                   "payload": {"name": "portable"}}

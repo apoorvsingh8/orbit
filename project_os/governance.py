@@ -198,6 +198,21 @@ def _check_bundled_tool(scope, estimate, max_runs):
     validate_grant_scope(scope, estimate)
 
 
+def _check_quality_route(scope, estimate, max_runs):
+    if scope["provider"] != "local-quality" and scope["tool"] != "quality":
+        return
+    _fields(scope, ("plan", "digest", "worker", "tool", "provider", "model", "target", "effect"))
+    require(scope["provider"] == "local-quality" and scope["tool"] == "quality"
+            and scope["effect"] == "execute" and scope["worker"] == "local-quality-worker"
+            and scope["model"] == "qa-v1"
+            and scope["plan"] == "quality-" + scope["digest"][:40]
+            and scope["target"] in {"quality/python-build", "quality/python-tests", "quality/web-smoke"}
+            and max_runs == 1, "Quality approval must bind one reviewed check")
+    limits = _resources(estimate)
+    require(limits.cost_microusd == 0 and limits.tokens == 0 and limits.slots == 1
+            and 1 <= limits.wall_seconds <= 120, "Quality estimate exceeds its required bounds")
+
+
 def _request(state, now, data):
     _fields(data, ("id", "scope", "estimate"), ("max_runs",))
     key = data["id"]
@@ -208,6 +223,7 @@ def _request(state, now, data):
     require(type(ceiling) is int and 1 <= ceiling <= 100, "Invalid grant dispatch limit")
     require(scope["effect"] != "remote_write" or ceiling == 1, "Remote writes require a single-use grant")
     _check_bundled_tool(scope, estimate, ceiling)
+    _check_quality_route(scope, estimate, ceiling)
     spec = {"scope": scope, "estimate": estimate, "max_runs": ceiling}
     fingerprint = spec_digest({"project": state["project"], "workspace": state["workspace"],
                                "id": key, **spec})
@@ -333,6 +349,7 @@ def change_plan(root, plan_id, digest):
 def _usable(state, grant, now):
     scope, policy = grant["scope"], state["policy"]
     _check_bundled_tool(scope, grant["estimate"], grant["max_runs"])
+    _check_quality_route(scope, grant["estimate"], grant["max_runs"])
     require(grant["status"] == "approved" and _utc(now) < _utc(grant["expires"]),
             "Grant is missing, expired or revoked")
     require(grant["policy_revision"] == policy["revision"], "Governance policy changed")
@@ -370,7 +387,7 @@ def reserve(root, *, grant_id, run_id, scope, estimate):
     amounts = _resources(estimate)
     require(amounts.slots > 0, "An execution slot is required")
     if scope["effect"] == "execute":
-        require(scope["provider"] in EXECUTION_PROVIDERS | {"fixture", "local-tool"} and amounts.cost_microusd == 0,
+        require(scope["provider"] in EXECUTION_PROVIDERS | {"fixture", "local-tool", "local-quality"} and amounts.cost_microusd == 0,
                 "Only approved zero-cost execution routes are supported")
 
     def apply(state, now):
@@ -452,6 +469,8 @@ def _worker_scope(root, scope, target, capability):
 
 def check_dispatch(root, run_id):
     """Atomically consume the one start opportunity and recheck live authority."""
+    from .portfolio import dispatch_gate
+
     def apply(state, now):
         row = _run(state, run_id)
         if row["status"] != "reserved":
@@ -463,7 +482,8 @@ def check_dispatch(root, run_id):
         _audit(state, now, "dispatch", run_id)
         return {**row, "new": True}
 
-    return _mutate(root, apply)
+    with dispatch_gate(root, run_id):
+        return _mutate(root, apply)
 
 
 def mark_uncertain(root, run_id):

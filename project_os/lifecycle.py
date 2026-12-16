@@ -9,22 +9,18 @@ import sys
 
 from workstreams.OS03.project_registry import ProjectRegistry
 
-from . import __version__, lifecycle_archive
+from . import __version__, lifecycle_archive, lifecycle_templates, plan_settings
 from .model import identifier
 from .portability import is_link
 from .store import Store
 
 
-TEMPLATES = {
-    "general": "# Project brief\n\n## Goal\n\n## Scope\n\n## Deliverables\n\n## Acceptance checks\n",
-    "software": "# Software project brief\n\n## User outcome\n\n## Existing behavior\n\n"
-                "## Constraints\n\n## Acceptance tests\n\n## Rollback\n",
-    "research": "# Research brief\n\n## Question\n\n## Evidence boundaries\n\n"
-                "## Deliverable\n\n## Acceptance checks\n",
-}
 ACTIONS = {
     "lifecycle.diagnostics": (),
+    "lifecycle.onboarding.status": (),
     "lifecycle.templates.list": (),
+    "lifecycle.templates.show": ("template",),
+    "lifecycle.templates.save": ("template", "title", "brief", "roles"),
     "lifecycle.templates.apply": ("template",),
     "lifecycle.projects.list": (),
     "lifecycle.projects.select": ("project_id",),
@@ -32,6 +28,8 @@ ACTIONS = {
     "lifecycle.backup.restore": ("name", "destination"),
     "lifecycle.handoff.export": ("name",),
 }
+FIRST_WORKFLOW = {"draft_action": "planning.draft", "guide": "docs/first-workflow.md",
+                  "execution_authority": "separate_approval_required"}
 
 
 def directories(root, *parts):
@@ -56,6 +54,20 @@ def project_summary(root):
     return dict(sorted(Counter(task["status"] for task in state["tasks"].values()).items()))
 
 
+def onboarding_status(root):
+    store = Store(root)
+    store.prepare(creating=False)
+    project = store.replay()[1]["project"]
+    if project is None:
+        raise ValueError("Workspace is not initialized")
+    routing = store.root / "PROJECT-OS.md"
+    return {"project_id": project["id"], "settings": plan_settings.public(store.root),
+            "routing": "PROJECT-OS.md" if not is_link(routing) and routing.is_file() else None,
+            "platform": {"foreground_dashboard": True, "managed_dashboard": os.name == "posix",
+                         "isolated_execution": os.name == "posix", "login_monitor": sys.platform == "darwin"},
+            "first_workflow": dict(FIRST_WORKFLOW)}
+
+
 def handle(root, action, payload):
     """Dispatch a strongly named action to an initialized local workspace."""
     if action not in ACTIONS:
@@ -70,20 +82,20 @@ def handle(root, action, payload):
                                 for name in ("codex", "claude", "ollama", "lms")},
                 "provider_readiness": "unverified", "foreground_setup": sys.platform.startswith(("darwin", "linux", "win32")),
                 "login_monitor": sys.platform == "darwin"}
+    if action == "lifecycle.onboarding.status":
+        return onboarding_status(root)
     if action == "lifecycle.templates.list":
-        return {"templates": list(TEMPLATES)}
+        return lifecycle_templates.list_templates(root)
+    if action == "lifecycle.templates.show":
+        return lifecycle_templates.load(root, payload["template"])
+    if action == "lifecycle.templates.save":
+        return lifecycle_templates.save(root, payload)
     if action == "lifecycle.templates.apply":
-        template = payload["template"]
-        if not isinstance(template, str) or template not in TEMPLATES:
-            raise ValueError("Unknown workspace template")
-        brief = directories(root, "stages", "01_frame") / "brief.md"
-        try:
-            lifecycle_archive.publish(brief, TEMPLATES[template].encode("utf-8"))
-        except FileExistsError:
-            return {"path": "stages/01_frame/brief.md", "status": "preserved"}
-        return {"path": "stages/01_frame/brief.md", "status": "created", "template": template}
+        item = lifecycle_templates.load(root, payload["template"])
+        return lifecycle_templates.apply(root, directories(root, "stages", "01_frame"), item)
     if action == "lifecycle.projects.list":
-        return {"projects": ProjectRegistry(root).public_projects()}
+        projects = ProjectRegistry(root).public_projects()
+        return {"projects": projects, "items": projects}
     if action == "lifecycle.projects.select":
         project_id = payload["project_id"]
         identifier(project_id)

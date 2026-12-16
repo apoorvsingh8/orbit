@@ -6,6 +6,7 @@ from hashlib import sha256
 import os
 from pathlib import Path
 import signal
+import sqlite3
 import stat
 from threading import Event
 from uuid import uuid4
@@ -291,6 +292,19 @@ def execute_cycle(journal, adapter=None, *, stop=None):
         reason = blocked
     automation.verify_finished(journal)
     missions.progress(journal, prepare=False)
+    if stop is None or not stop.is_set():
+        from . import console_events, orchestrator
+
+        try:
+            advanced = orchestrator.tick_due(journal.store.root)
+        except (OSError, ValueError, KeyError, TypeError, sqlite3.Error):
+            if not available and reason == "no_eligible_approved_request":
+                return False, "orchestration_state_unavailable"
+        else:
+            if advanced:
+                console_events.notify(journal.store, "orchestrator.tick", "progress", 200)
+                if not available and reason == "no_eligible_approved_request":
+                    return True, "orchestration_active"
     return available, reason
 
 

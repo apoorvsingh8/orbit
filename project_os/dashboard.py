@@ -7,9 +7,12 @@ import mimetypes
 import re
 from pathlib import Path
 from socketserver import TCPServer
+import sqlite3
+from threading import BoundedSemaphore
+from time import monotonic, sleep
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import commands
+from . import commands, console_events
 from .coordination import observations
 from .model import monitor, utc_now
 from .settings_api import (PATH as SETTINGS_PATH, CSRF_HEADER, SettingsAPI, SettingsError,
@@ -87,6 +90,7 @@ def create_server(root, port, *, settings_writes=False):
     root = Path(root).resolve(strict=True)
     assets = (TOOLKIT / "workstreams/OS01/dashboard").resolve()
     settings = SettingsAPI(root, writable=settings_writes)
+    stream_slots = BoundedSemaphore(8)
 
     class Handler(BaseHTTPRequestHandler):
         def send(self, code, payload, content_type):
@@ -152,6 +156,58 @@ def create_server(root, port, *, settings_writes=False):
                 response = error.status, commands.failure(error)
             self.send_json(*response)
 
+        def stream_events(self, query, origin):
+            if not re.fullmatch(r"/api/events(?:\?[^\s#]*)?", self.requestline.split()[1]):
+                raise SettingsError(404, "Dashboard endpoint unavailable")
+            _check_origin(self.headers, origin, required=False)
+            options = parse_qs(query, keep_blank_values=True, strict_parsing=True, max_num_fields=2) if query else {}
+            if options.keys() - {"project", "after"} or any(len(values) != 1 for values in options.values()):
+                raise SettingsError(400, "Use one project and one replay cursor")
+            headers = self.headers.get_all("Last-Event-ID", [])
+            previous = (headers or options.get("after", [None]))[0]
+            if len(headers) > 1 or (previous is not None and not 0 < len(previous) <= 80):
+                raise SettingsError(400, "Invalid replay cursor")
+            if not stream_slots.acquire(blocking=False):
+                raise SettingsError(503, "Event stream capacity reached")
+            try:
+                selection = options.get("project", [None])[0]
+                store, project = commands.workspace(root, selection)
+                try:
+                    events = console_events.read_events(store, project, previous)
+                except (OSError, ValueError, sqlite3.Error):
+                    raise SettingsError(503, "Event feed unavailable") from None
+                self.connection.settimeout(3)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Connection", "close")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.close_connection = True
+                deadline = monotonic() + 15
+                heartbeat = 0
+                try:
+                    while True:
+                        for name, event in events:
+                            previous = event["cursor"]
+                            body = json.dumps(event, separators=(",", ":"))
+                            self.wfile.write(f"id: {previous}\nevent: {name}\ndata: {body}\n\n".encode("utf-8"))
+                        now = monotonic()
+                        if now >= deadline:
+                            return
+                        if not events and now >= heartbeat:
+                            self.wfile.write(b": heartbeat\n\n")
+                            heartbeat = now + 4
+                        self.wfile.flush()
+                        sleep(0.4)
+                        if selection is not None and ProjectRegistry(root).select(selection) != store.root:
+                            return
+                        events = console_events.read_events(store, project, previous)
+                except (OSError, ValueError, KeyError, sqlite3.Error):
+                    return
+            finally:
+                stream_slots.release()
+
         def do_GET(self):
             try:
                 origin = self.dashboard_origin()
@@ -172,6 +228,9 @@ def create_server(root, port, *, settings_writes=False):
                         raise SettingsError(400, "Use a single project query parameter")
                     data = commands.console(root, arguments["project"][0] if arguments else None)
                     self.send_json(200, {**data, "writable": settings.token is not None, "csrf_token": settings.token})
+                    return
+                if path == "/api/events":
+                    self.stream_events(parsed.query, origin)
                     return
                 if self.requestline.split()[1] == "/api/monitor":
                     _check_origin(self.headers, origin, required=False)

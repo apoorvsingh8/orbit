@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import sqlite3
 
+from . import console_events
 from .model import utc_now
 from .portability import WINDOWS, file_lock, sync_directory
 from .projects import ProjectRegistry, public as enrolled_projects
@@ -20,12 +21,17 @@ VERSION = 1
 MAX_BODY = 64 * 1024
 NAMESPACES = {"lifecycle": "lifecycle", "planning": "planning", "capabilities": "capabilities",
               "memory": "memory", "parallel": "parallel", "governance": "governance",
-              "tools": "tools_runtime"}
+              "tools": "tools_runtime", "integrations": "integrations", "sessions": "sessions",
+              "intelligence": "intelligence", "orchestrator": "orchestrator", "portfolio": "portfolio",
+              "repository": "repository", "quality": "quality"}
 ACTION = re.compile(r"[a-z][a-z0-9_]{0,31}(?:\.[a-z][a-z0-9_-]{0,47}){1,3}")
 IDENTITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
 CONSOLE_VIEWS = {"planning": "planning.list", "capabilities": "capabilities.list",
                  "governance": "governance.inbox", "parallel": "parallel.status",
-                 "memory": "memory.status"}
+                 "memory": "memory.status", "integrations": "integrations.list",
+                 "sessions": "sessions.list", "intelligence": "intelligence.list",
+                 "orchestrator": "orchestrator.list", "portfolio": "portfolio.list",
+                 "repository": "repository.list", "quality": "quality.list"}
 LIVE_READS = frozenset({
     *CONSOLE_VIEWS.values(), "planning.show", "planning.trace", "planning.artifact",
     "memory.list", "memory.context", "memory.search", "memory.resume", "memory.export-preview",
@@ -33,7 +39,15 @@ LIVE_READS = frozenset({
     "memory.export", "governance.status", "governance.audit", "parallel.summary",
     "parallel.notifications", "parallel.preview", "capabilities.usage", "lifecycle.diagnostics",
     "lifecycle.projects.list", "lifecycle.projects.select", "lifecycle.templates.list",
-    "tools.list", "tools.preview", "tools.status",
+    "lifecycle.onboarding.status", "lifecycle.templates.show", "tools.list", "tools.preview", "tools.status",
+    "integrations.catalog", "integrations.recommend", "integrations.select", "integrations.validate",
+    "integrations.preview", "integrations.receipt",
+    "sessions.status", "sessions.show", "sessions.preview", "sessions.result",
+    "orchestrator.show", "orchestrator.events", "orchestrator.suggest",
+    "portfolio.status", "portfolio.route", "portfolio.readiness",
+    "intelligence.status", "intelligence.search", "intelligence.context-pack", "intelligence.resolve-pack",
+    "intelligence.impact", "intelligence.reuse", "intelligence.performance", "intelligence.advise",
+    "repository.inspect", "repository.show", "repository.pr", "quality.preview", "quality.status", "quality.gate",
 })
 
 
@@ -221,6 +235,7 @@ def dispatch(root, request):
         with _journal(store):
             outcome = "uncertain" if reply.get("error", {}).get("code") == "command_uncertain" else "completed"
             _persist(path, {**record, "state": outcome, "status": status, "reply": reply})
+            console_events.notify(store, action, outcome, status)
         return status, reply
     except CommandError as error:
         return error.status, failure(error, **metadata)

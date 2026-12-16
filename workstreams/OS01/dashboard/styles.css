@@ -330,3 +330,92 @@ code { font-size: .83rem; overflow-wrap: anywhere; }
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Project conversation */
+#conversation-v17 { margin-bottom: 22px; }
+.v17-conversation {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(150px, 205px) minmax(0, 1fr);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.v17-thread-sidebar {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  background: #edf2fa;
+  padding: 16px 12px;
+  border-right: 1px solid var(--line);
+}
+.v17-thread-sidebar h2 { font-size: 1rem; margin: 0 4px 4px; }
+.v17-thread-sidebar button { text-align: left; min-height: 40px; overflow-wrap: anywhere; }
+.v17-thread-link { color: #213952; background: transparent; border-color: transparent; font-size: .88rem; }
+.v17-thread-link[aria-pressed="true"] { background: white; border-color: #9eafd1; color: #122850; }
+.v17-new-thread { color: var(--accent); }
+.v17-thread-main { min-width: 0; display: grid; align-content: start; }
+.v17-thread-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 18px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.v17-thread-title { min-width: 0; display: grid; gap: 4px; max-width: 100%; }
+.v17-thread-title h2 { overflow-wrap: anywhere; }
+.v17-feed-state { color: #435572; font-size: .79rem; white-space: normal; font-weight: 650; }
+.v17-feed-state.live { color: #126150; }
+.v17-feed-state.live::before { content: ""; display: inline-block; border-radius: 50%; width: 6px; height: 6px; background: currentColor; margin-right: 7px; vertical-align: 2px; }
+.v17-message-log {
+  min-width: 0;
+  min-height: 122px;
+  max-height: 480px;
+  overflow: auto;
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  padding: 18px 20px;
+  background: #fcfdff;
+}
+.v17-empty-message { margin-block: 16px; max-width: 440px; }
+.v17-message { min-width: 0; max-width: min(100%, 660px); padding: 12px 15px; border: 1px solid #dce5f3; border-radius: 12px; background: #f1f5fb; justify-self: start; }
+.v17-message-operator, .v17-message-user { justify-self: end; background: #e8f0ff; border-color: #d5e4ff; }
+.v17-message-heading { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-bottom: 5px; }
+.v17-message p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.v17-thread-actions { display: grid; gap: 10px; padding: 0 20px; }
+.v17-thread-actions:not(:empty) { padding-block: 10px; }
+.v17-compose:not(:empty) { padding: 14px 20px 18px; border-top: 1px solid var(--line); display: grid; gap: 10px; }
+.v17-compose > :is(button, a) { justify-self: start; }
+.v17-compose-form { display: grid; gap: 10px; }
+.v17-compose-form label { display: grid; gap: 5px; font-weight: 680; }
+.v17-compose-form textarea {
+  font: inherit;
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  padding: 10px;
+  border: 1px solid #bac8e0;
+  border-radius: 8px;
+  background: #f9fbff;
+  color: inherit;
+}
+.v17-compose-form button { justify-self: start; }
+.v17-policy-group { min-width: 0; display: grid; gap: 9px; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.v17-policy-group legend { padding-inline: 5px; font-weight: 700; }
+.v17-policy-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr)); }
+.v17-policy-roles { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.v17-policy-roles label { display: flex; gap: 6px; align-items: center; font-size: .85rem; }
+.v17-policy-roles input { width: 16px; min-height: 16px; margin: 6px 0; }
+.v17-conversation :is(textarea, h2, [role="log"]):focus-visible { outline: 3px solid #5277df; outline-offset: 2px; }
+@media (max-width: 700px) {
+  .v17-conversation { grid-template-columns: minmax(0, 1fr); }
+  .v17-thread-sidebar { max-height: 185px; overflow: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 11px 13px; }
+  .v17-thread-heading, .v17-message-log, .v17-compose:not(:empty), .v17-thread-actions { padding-inline: 13px; }
+  .v17-message-log { max-height: 340px; }
+}

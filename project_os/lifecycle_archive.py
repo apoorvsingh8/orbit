@@ -19,6 +19,7 @@ STORAGE = ".project-os/"
 SECRET = re.compile(r"(^|[._-])(env|secret[s]?|credential[s]?|token[s]?|id_rsa)([._-]|$)", re.I)
 STATE = re.compile(
     r"events/[0-9]{12}\.json|(?:plan-settings|governance(?:\.source-[0-9a-f]{64})?)\.json|commands/[^/]+\.json|"
+    r"templates/[a-z0-9][a-z0-9_-]{0,63}\.json|"
     r"service/(?:events/[0-9]{12}\.json|(?:missions|mission-policies|automation|parallel|planning(?:/history)?)/[^/]+\.json|"
     r"planning/[0-9a-f]{64}\.candidate|config\.json|(?:codex|claude)-review-[^/]+\.txt|mission-stage-[^/]+\.bin)"
 )
@@ -68,7 +69,7 @@ def snapshot(root):
     state_root = root / ".project-os"
     for folder in (service, service / "events", service / "missions", service / "mission-policies",
                    service / "automation", service / "parallel", service / "planning",
-                   service / "planning/history", state_root, state_root / "commands"):
+                   service / "planning/history", state_root, state_root / "commands", state_root / "templates"):
         if is_link(folder):
             raise ValueError("Service storage cannot be a symlink")
         if folder.is_dir():

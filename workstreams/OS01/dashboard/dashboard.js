@@ -2,7 +2,11 @@
 
 const pages = {
   overview: ["Home", "See what needs your attention and where work stands."],
-  orchestrator: ["Orchestrator", "Describe a goal and guide it from proposal to verified result."],
+  orchestrator: ["Orchestrator", "Work through a goal, decisions, and evidence in one project conversation."],
+  portfolio: ["Portfolio", "Review progress and decisions across enrolled workspaces."],
+  sessions: ["Sessions", "See observed agent sessions, delegation, and activity."],
+  marketplace: ["Marketplace", "Discover integrations and inspect their authority before use."],
+  review: ["Review", "Inspect proposed changes and independent quality evidence."],
   projects: ["Projects", "Open a workspace and review its latest status."],
   agents: ["Agents", "Review assignments and observed activity."],
   capabilities: ["Capabilities", "See available tools, setup, and execution eligibility."],
@@ -715,7 +719,9 @@ async function readProjectDirectory() {
 function switchProject(event) {
   const id = event.target.value;
   if (id === selectedProject) return;
+  clearEvidenceViews(currentConsole());
   selectedProject = id;
+  disconnectV17Events();
   renderProjectDirectory();
   resetOnboarding();
   pending?.abort();
@@ -831,6 +837,7 @@ byId("mobile-nav-toggle").addEventListener("click", (event) => {
   button.setAttribute("aria-expanded", String(button.getAttribute("aria-expanded") !== "true"));
 });
 window.addEventListener("hashchange", () => {
+  if (route()[0] !== "knowledge") clearEvidenceViews(currentConsole());
   byId("mobile-nav-toggle").setAttribute("aria-expanded", "false");
   byId("status-filter").value = route()[1];
   byId("search").value = "";
@@ -841,6 +848,17 @@ byId("status-filter").value = route()[1];
 render();
 refresh();
 readProjectDirectory();
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && route()[0] === "knowledge") {
+    clearEvidenceViews(currentConsole());
+    renderCommandCenter("knowledge");
+  }
+});
+window.setInterval(() => {
+  if (!document.hidden && route()[0] === "knowledge" && typeof readV17Action === "function") {
+    refreshEvidenceViews(currentConsole(), readV17Action);
+  }
+}, 5000);
 window.setInterval(() => {
   const interactiveFocus = document.activeElement?.matches(".content :is(button, input, select, a)");
   if (!document.hidden && !byId("detail").open && !interactiveFocus) refresh();

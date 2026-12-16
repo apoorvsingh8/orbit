@@ -59,3 +59,9 @@ Open the printed HTTPS URL on the phone and enter the token. The mobile page kee
 Stop the foreground listener with Ctrl+C. To revoke access from the local toolkit, send a new command with action `governance.monitor` and payload `{"enabled":false}`. Rotation replaces the configured digest and immediately invalidates the previous bearer for subsequent requests.
 
 The dedicated listener exposes the mobile page and `GET /api/monitor`. It accepts only the configured private interface and peers, requires TLS, and validates the bearer independently of local command authorization. Keep the port on the private network.
+
+## Scoped portfolio actions
+
+Use a second private listener for management actions. Generate a distinct bearer and configure it locally with `portfolio.remote` through commands/v1. Its `enabled`, `token_digest`, `expires`, `projects`, and `actions` fields bind one digest to exact project IDs and allowed operations. Use `{"enabled":false}` to revoke access. The status API returns references and fingerprints without exposing question text or an unrestricted project view.
+
+Start a separate port with `project-os remote-monitor serve --portfolio-actions`, using the same `--root`, `--bind`, `--peer`, `--host`, `--cert`, and `--key` options as above. The management server accepts `GET /api/portfolio` and JSON POST requests to `/api/portfolio/approve`, `/api/portfolio/answer`, and `/api/portfolio/acknowledge`. Send the management bearer in `Authorization: Bearer TOKEN`. Each POST takes `{project, request_id, payload}`. Approval requires `{id, fingerprint, expires}`, an answer requires `{id, question_sha256, answer}`, and acknowledgment requires `{id}`. Review the bound question or request through the authorized workspace before sending an action. Retry an interrupted request with the same ID and body so the local portfolio journal can distinguish a replay from a different request.

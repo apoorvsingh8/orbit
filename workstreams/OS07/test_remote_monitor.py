@@ -17,7 +17,7 @@ from threading import Thread
 import unittest
 from unittest.mock import patch
 
-from project_os import governance, remote_monitor
+from project_os import governance, portfolio, remote_monitor
 from project_os.onboarding import bundle_path
 from project_os.store import Store
 
@@ -108,7 +108,7 @@ class RemoteTLSIntegration(unittest.TestCase):
                 server.shutdown()
                 thread.join(3)
 
-    def call(self, server, path="/api/monitor", *, method="GET", token=None, headers=None, context=None):
+    def call(self, server, path="/api/monitor", *, method="GET", token=None, headers=None, context=None, body=None):
         context = context or ssl.create_default_context(cafile=str(self.cert))
         address = server.server_address[0]
         conn = HTTPSConnection(address, server.server_port, context=context, timeout=3)
@@ -116,7 +116,7 @@ class RemoteTLSIntegration(unittest.TestCase):
         if token is not None:
             request_headers["Authorization"] = "Bearer " + token
         try:
-            conn.request(method, path, headers=request_headers)
+            conn.request(method, path, body=body, headers=request_headers)
             response = conn.getresponse()
             return response.status, response.headers, response.read()
         finally:
@@ -133,6 +133,44 @@ class RemoteTLSIntegration(unittest.TestCase):
         self.key.chmod(0o644)
         with self.assertRaisesRegex(ValueError, "private TLS key"):
             self.make_server()
+
+    def test_portfolio_actions_on_separate_listener_require_exact_scope(self):
+        self.enable()
+        management_token = token_urlsafe(32)
+        portfolio.handle(self.root, "portfolio.remote", {
+            "enabled": True, "token_digest": sha256(management_token.encode()).hexdigest(),
+            "expires": expiry(), "projects": ["alpha"], "actions": ["answer"],
+        })
+        with self.serve() as monitor:
+            self.assertEqual(self.call(monitor, "/api/portfolio", token=management_token)[0], 404)
+            self.assertEqual(self.call(monitor, "/api/portfolio/answer", method="POST", token=self.token)[0], 405)
+        with self.serve(portfolio_actions=True) as server:
+            self.assertEqual(self.call(server, token=self.token)[0], 404)
+            self.assertEqual(self.call(server, "/api/portfolio", token=self.token)[0], 403)
+            status, _, snapshot = self.call(server, "/api/portfolio", token=management_token)
+            self.assertEqual(status, 200)
+            self.assertNotIn(b"Synthetic private question", snapshot)
+            question, = json.loads(snapshot)["items"][0]["questions"]
+            body = {"project": "alpha", "request_id": "private-answer", "payload": {
+                **question, "answer": "Proceed with the synthetic review."}}
+            headers = {"Content-Type": "application/json"}
+
+            def send(p, *, path="/api/portfolio/answer", origin=None, token=management_token):
+                return self.call(server, path, method="POST", token=token,
+                                 headers=headers | ({"Origin": origin} if origin else {}), body=json.dumps(p))
+
+            self.assertEqual(send(body, origin="https://unauthorized.example")[0], 403)
+            self.assertEqual(send(body, path="/api/commands")[0], 404)
+            self.assertEqual(send({**body, "project": "beta"})[0], 403)
+            self.assertEqual(send(body, token=self.token)[0], 403)
+            status, _, result = send(body)
+            self.assertEqual(status, 200, result)
+            self.assertEqual(json.loads(result)["status"], "completed")
+            self.assertEqual(send(body)[2], result)
+            changed = {**body, "payload": {**body["payload"], "answer": "Different answer."}}
+            self.assertEqual(send(changed)[0], 403)
+        actual, = governance.handle(self.root, "governance.inbox", {})["questions"]
+        self.assertEqual(actual["answer"], "Proceed with the synthetic review.")
 
     def test_verified_tls_authentication_and_read_only_surface(self):
         self.enable()

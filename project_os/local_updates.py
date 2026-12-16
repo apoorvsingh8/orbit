@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import stat
 from tempfile import TemporaryDirectory
+from unicodedata import normalize
 from zipfile import BadZipFile, ZipFile
 
 
@@ -16,6 +17,7 @@ from .portability import is_link
 
 MAX_ARCHIVE = 64 * 1024 * 1024
 SOURCE_FILE = "update-source.json"
+AUTO_FILE = "update-auto.json"
 
 
 def sha(value):
@@ -81,9 +83,110 @@ def check(install_dir, *, strict=False):
         return {"status": "unavailable"}
 
 
-def install(install_dir, expected):
+def auto_record(install_dir):
+    path = install_dir / AUTO_FILE
+    if not path.exists() and not is_link(path):
+        return None
+    record = json.loads(regular(path, 4096))
+    if (not isinstance(record, dict) or set(record) != {"schema_version", "base", "sha256"}
+            or type(record["schema_version"]) is not int or record["schema_version"] != 1
+            or not sha(record["base"]) or not sha(record["sha256"])):
+        raise ValueError("Invalid automatic update approval")
+    return record
+
+
+def cancel_auto(install_dir):
+    (install_dir / AUTO_FILE).unlink(missing_ok=True)
+
+
+def automatic(install_dir, expected=None, *, disable=False):
+    """Configure or read a one-release pin through the local installation CLI."""
+    from . import onboarding
+
+    with onboarding.installation_lock(install_dir):
+        if disable:
+            cancel_auto(install_dir)
+            return {"status": "disabled"}
+        current = onboarding.verify_release(install_dir)
+        if expected is None:
+            approval = auto_record(install_dir)
+            if approval is None:
+                return {"status": "disabled"}
+            return {"status": "armed" if approval["base"] == current else "inactive", **approval}
+        if not sha(expected) or source_record(install_dir) is None:
+            raise ValueError("Automatic updates require a local source and an approved archive SHA-256")
+        if is_link(install_dir / AUTO_FILE):
+            raise ValueError("Unsafe automatic update approval path")
+        approval = {"schema_version": 1, "base": current, "sha256": expected}
+        onboarding.atomic_write(install_dir / AUTO_FILE, json.dumps(approval).encode("utf-8"), 0o600)
+        return {"status": "armed", **approval}
+
+
+def apply_automatic_locked(install_dir, current):
+    """Select the pinned candidate when it arrives. Caller holds installation_lock."""
+    try:
+        approval = auto_record(install_dir)
+        if approval is None:
+            return {"status": "disabled"}
+        if approval["base"] != current:
+            return {"status": "inactive"}
+        directory = source_record(install_dir)
+        if directory is None:
+            return {"status": "held", "reason": "source_unavailable"}
+        record, archive = manifest(directory)
+        if record["sha256"] != approval["sha256"]:
+            return {"status": "waiting"}
+        if record["release"] == current:
+            if sha256(regular(archive, MAX_ARCHIVE)).hexdigest() != approval["sha256"]:
+                raise ValueError("Current release archive is invalid")
+            return {"status": "current", "release": current}
+        return _install_locked(install_dir, current, approval["sha256"], record, archive)
+    except (OSError, ValueError, RuntimeError):
+        return {"status": "held", "reason": "verification_failed"}
+
+
+def _install_locked(install_dir, previous, expected, record, archive):
     from . import onboarding
     from .lifecycle_archive import member
+
+    data = regular(archive, MAX_ARCHIVE)
+    if record["sha256"] != expected or sha256(data).hexdigest() != expected:
+        raise ValueError("Archive differs from the explicitly approved SHA-256")
+    with TemporaryDirectory(prefix=".update-", dir=install_dir) as directory:
+        candidate = Path(directory).resolve()
+        try:
+            with ZipFile(BytesIO(data)) as bundle:
+                entries = bundle.infolist()
+                if len(entries) > 8192 or sum(entry.file_size for entry in entries) > MAX_ARCHIVE:
+                    raise ValueError("Update archive exceeds extraction limits")
+                seen = set()
+                for entry in entries:
+                    name = entry.filename
+                    path = member(name)
+                    key = normalize("NFC", name).casefold()
+                    mode = stat.S_IFMT(entry.external_attr >> 16)
+                    if (key in seen or entry.is_dir() or mode not in (0, stat.S_IFREG)
+                            or not onboarding.bundle_path(name)):
+                        raise ValueError("Unsafe or unexpected release archive entry")
+                    seen.add(key)
+                    destination = candidate.joinpath(*path.parts)
+                    destination.parent.mkdir(parents=True, exist_ok=True)
+                    with destination.open("xb") as stream:
+                        stream.write(bundle.read(entry))
+        except (BadZipFile, RuntimeError, NotImplementedError) as exc:
+            raise ValueError("Invalid or unsupported update ZIP") from exc
+        _, calculated = onboarding.payload(candidate)
+        if calculated != record["release"]:
+            raise ValueError("Extracted payload differs from the declared release")
+        # Complete extraction cleanup before selecting the candidate. A failed cleanup
+        # must not turn a successful selection into an apparent failed update.
+        target, _ = onboarding.install(candidate, install_dir, select=False)
+    onboarding.select_release(install_dir, target.name)
+    return {"status": "selected", "release": target.name, "previous": previous, "sha256": expected}
+
+
+def install(install_dir, expected):
+    from . import onboarding
 
     if not sha(expected):
         raise ValueError("Supply the reviewed archive SHA-256")
@@ -93,34 +196,4 @@ def install(install_dir, expected):
         if directory is None:
             raise ValueError("Set an opt-in local update source first")
         record, archive = manifest(directory)
-        data = regular(archive, MAX_ARCHIVE)
-        if record["sha256"] != expected or sha256(data).hexdigest() != expected:
-            raise ValueError("Archive differs from the explicitly approved SHA-256")
-        with TemporaryDirectory(prefix=".update-", dir=install_dir) as directory:
-            candidate = Path(directory).resolve()
-            try:
-                with ZipFile(BytesIO(data)) as bundle:
-                    entries = bundle.infolist()
-                    if len(entries) > 8192 or sum(entry.file_size for entry in entries) > MAX_ARCHIVE:
-                        raise ValueError("Update archive exceeds extraction limits")
-                    seen = set()
-                    for entry in entries:
-                        name = entry.filename
-                        path = member(name)
-                        key = name.casefold()
-                        mode = stat.S_IFMT(entry.external_attr >> 16)
-                        if (key in seen or entry.is_dir() or mode not in (0, stat.S_IFREG)
-                                or not onboarding.bundle_path(name)):
-                            raise ValueError("Unsafe or unexpected release archive entry")
-                        seen.add(key)
-                        destination = candidate.joinpath(*path.parts)
-                        destination.parent.mkdir(parents=True, exist_ok=True)
-                        with destination.open("xb") as stream:
-                            stream.write(bundle.read(entry))
-            except (BadZipFile, RuntimeError, NotImplementedError) as exc:
-                raise ValueError("Invalid or unsupported update ZIP") from exc
-            _, calculated = onboarding.payload(candidate)
-            if calculated != record["release"]:
-                raise ValueError("Extracted payload differs from the declared release")
-            target, _ = onboarding.install(candidate, install_dir)
-        return {"status": "selected", "release": target.name, "previous": previous, "sha256": expected}
+        return _install_locked(install_dir, previous, expected, record, archive)

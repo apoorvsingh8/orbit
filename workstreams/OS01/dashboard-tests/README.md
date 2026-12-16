@@ -33,3 +33,13 @@ Run `node --test workstreams/OS01/dashboard-tests/*.cjs` for the command and set
 - **Read-only monitoring.** Generate the credential in Settings, copy it once, and confirm the copy control disappears. Reload, read monitoring status, and revoke the credential. The raw credential is never placed in a command request or browser storage. Remote access runs on the separate HTTPS monitor with operator-managed certificates and allowed clients.
 
 Use a disposable install for integration checks. Use synthetic capability observations, tool inputs, worker notes, receiver targets, and monitoring credentials. The Web UI test does not need a provider account or an external receiver.
+
+## v1.7 conversation and release
+
+Run the browser unit tests with `node --test workstreams/OS01/dashboard-tests/*.test.cjs`. The evidence tests cover active-view revalidation after a share is revoked, exclusion of excerpts from command history, and delayed responses after switching projects.
+
+For a disposable workflow with a clean Git repository, register eligible planning and execution workers and configure a matching check profile. A synthetic provider transport can drive both worker routes without inference. In Orchestrator choose **New conversation**, send a goal and answer the open question. Open **Specify repository scope and routes** to inspect the baseline, suggest a team, or edit the file scope and models. Add an assertion if needed. Save the scope and inspect the reviewed file digests before authorizing. The live connection refreshes saved workflow messages and the activity view as state advances.
+
+Use **Advance workflow** to drive bounded execution when an execution service is unavailable. For a repair check, use a fixture whose first edit fails a literal assertion and whose second edit passes it. Verify both independent check receipts and one repair attempt. Review the exact candidate diff and authorize release with the independent reviewer. Advance the workflow and verify that **Completed** and **Merge** appear, that the repository contains the expected change, and that its working tree is clean.
+
+Repository Review has an optional browser scenario for configured `web-smoke` checks. Hosted branch publication, draft pull request, independent review, and protected merge each have a separate confirmation. Use local fixtures for release testing when external GitHub effects are out of scope.

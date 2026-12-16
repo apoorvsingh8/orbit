@@ -34,13 +34,15 @@ python3 setup.py --workspace "/absolute/project folder" --plans codex,claude --p
 
 For a dashboard-only install, use `--plans none`. If you need the installer to report the URL without opening a browser, add `--no-browser`. Use `--no-launch` to install and prepare the workspace without starting the Web UI.
 
+Pass `--template general`, `--template software`, `--template research`, or `--template team` for a starter brief. The `team` template adds an advisory role file for ownership, implementation, and independent review. Existing workspace files are preserved. See [team templates](../workstreams/OS02/LIFECYCLE.md#team-and-project-templates) for creating and reusing your own.
+
 The default per-user install is `$HOME/.local/share/project-os`. It has its own copy of the toolkit and launcher, so reopening does not depend on the ZIP or its extracted folder. No administrator access is needed. Use `--install-dir` if you intentionally want a separate installation and retain that exact path for reopen commands. Use `--project-id` only when you need to name a new workspace explicitly. An ID that conflicts with an existing workspace is rejected. Project files and runtime data remain under the selected workspace.
 
 Setup prints JSON with `workspace`, `install_dir`, `project.project_id`, and the dashboard result. When the dashboard is running, open `dashboard.url` and confirm the page identifies the correct project. When `dashboard.browser_opened` is true, use the browser tab already opened by setup. If the field is false or omitted, use the reported URL. Use the URL the installer returns for that dashboard session. The installer prefers 8765 by default and can select an available loopback port. In the Web UI, review the plan list and suggested worker in settings. Use **Save** to persist preferences for the current workspace, or **Skip for now** to leave them unchanged. For an enrolled project's settings, open that workspace directly. A dashboard started with the standalone `project-os dashboard` command displays settings read-only.
 
 The dashboard's workspace settings save preferences only. To execute a queued review or mission, separately configure the provider, worker grant, workspace budgets and exact approved request. Dispatch requires explicit execute mode. Setup does not sign into an account, download models, install a background monitor, or substitute another provider. [Missions](missions.md) · [Operations](operations.md)
 
-Open **Orchestrator** to draft a goal from the browser. The reviewer can open the same workspace through the installed CLI and approve the exact plan there. Execution also requires a scoped grant. A candidate stays private until an independent check accepts its bytes. The [command guide](commands-v1.md) documents the fixture route, provider-backed workflow and review controls.
+Follow the [first workflow](first-workflow.md) to assign a real task and record independent evidence with the installed launcher. Open **Orchestrator** to draft a managed goal from the browser and follow the [command guide](commands-v1.md) for separate approval, scoped grants and verification.
 
 ## Reopen, check, or stop the Web UI
 
@@ -87,6 +89,8 @@ python3 "$setup" installation update --sha256 REVIEWED_ARCHIVE_SHA256
 ```
 
 Keep the previous release identifier printed by update. Stop and reopen the dashboard when ready to use the new runtime. If you need to revert, run `installation rollback --release PREVIOUS_RELEASE_SHA256` through the same setup script and reopen the dashboard again. Checks during setup and dashboard open/status report availability in JSON. The user decides when to select a release. If an older installed setup script lacks these commands, run the trusted newer extracted setup script with `--install-dir` pointing to the existing installation. [Release preparation and verification](../workstreams/OS02/LIFECYCLE.md)
+
+To let setup or `dashboard open` apply one approved archive automatically, run `installation auto --sha256 REVIEWED_ARCHIVE_SHA256` after configuring the local release source. The approval is bound to the active release. Setup reports `automatic_update` as `waiting`, `held`, `selected`, or `rolled_back` when applicable. A failed verification holds the existing release. If a managed dashboard fails to start during automatic selection, setup restores the verified previous release and tries to reopen it. A foreground start or `--no-launch` setup can be rolled back explicitly. `installation auto --disable`, changing the release folder, or rollback cancels the pending approval. This mode reads only the chosen local release folder.
 
 ## If setup needs attention
 

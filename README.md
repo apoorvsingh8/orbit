@@ -40,6 +40,8 @@ python3 setup.py --workspace "/absolute/project folder" --plans none
 
 The browser, CLI, and coding agent use the same [versioned commands](docs/commands-v1.md). Saved setup preferences guide worker selection. Execution starts only after the relevant approvals and resource checks pass.
 
+The [v1.7 command contract](docs/v17-contract.md) covers conversational workflows, provider sessions, workspace intelligence, repository proposals, independent checks, and portfolio controls. Use `project-os --root WORKSPACE console` for the current read model. Add `--project ID` to select an enrolled workspace. The installed browser console can reconnect to its event feed and refresh that same workspace view.
+
 ## Runtime and provider availability
 
 The Desktop sync view reports two signals with separate timestamps and freshness.

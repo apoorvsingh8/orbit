@@ -8,14 +8,15 @@ const vm = require("node:vm");
 
 const script = readFileSync(path.join(__dirname, "../dashboard/command-center.js"), "utf8");
 
-function fixture(fetch) {
+function fixture(fetch, page = "orchestrator") {
   let counter = 0;
   const context = vm.createContext({
     selectedProject: "",
+    list: (value) => Array.isArray(value) ? value : [],
     fetch,
     crypto: {randomUUID: () => `request-${++counter}`},
     AbortSignal,
-    route: () => ["orchestrator"],
+    route: () => [page],
     refresh: () => {},
     byId: () => ({textContent: ""})
   });
@@ -68,4 +69,59 @@ test("a mismatched project response disables commands", async () => {
     return [currentConsole().fault, writeToken(currentConsole())];
   })()`);
   assert.deepEqual(Array.from(observed), ["The console returned a different project.", ""]);
+});
+
+test("authorized excerpts never enter history and a dropped view fences late replies", async () => {
+  const run = fixture(async () => ({
+    ok: true,
+    json: async () => ({ok: true, request_id: "request-1", project_id: "host",
+      result: {items: [{id: "note", excerpt: "synthetic approved excerpt"}]}})
+  }), "knowledge");
+  const states = await run(`(async () => {
+    const state = currentConsole();
+    state.data = {writable: true, csrf_token: "fixture", project_id: "host"};
+    await submitConsoleCommand("intelligence.reuse", {source_project: "source", grant_id: "grant", query: "note"});
+    const recorded = [state.history.length, recentCommand(state, "intelligence.reuse").items.length];
+    clearEvidenceViews(state);
+    const delayed = storeEvidenceView(state, 0, {action: "intelligence.reuse", payload: {}, result: {items: ["blurred"]}});
+    selectedProject = "child";
+    const child = currentConsole();
+    selectedProject = "";
+    return [recorded, delayed, Boolean(recentCommand(child, "intelligence.reuse")),
+      Boolean(recentCommand(currentConsole(), "intelligence.reuse"))];
+  })()`);
+  assert.deepEqual(JSON.parse(JSON.stringify(states)), [[0, 1], false, false, false]);
+});
+
+test("a revoked incoming share is removed by access revalidation", async () => {
+  const run = fixture(async () => ({}), "knowledge");
+  const states = await run(`(async () => {
+    const state = currentConsole();
+    state.data = {writable: true, csrf_token: "fixture", project_id: "host"};
+    storeEvidenceView(state, 0, {action: "intelligence.reuse", payload: {grant_id: "fixture"},
+      result: {items: [{excerpt: "known"}]}});
+    state.evidenceViews[0].checkedAt = 0;
+    await refreshEvidenceViews(state, async (_state, action, args) => {
+      if (action !== "intelligence.reuse" || args.grant_id !== "fixture") throw Error("wrong access check");
+      throw Error("share revoked");
+    });
+    return [state.evidenceViews.length, state.history.length, state.evidenceVersion];
+  })()`);
+  assert.deepEqual(Array.from(states), [0, 0, 2]);
+});
+
+test("a result received for an old scope never enters either project's view", async () => {
+  let resolveResponse;
+  const run = fixture(() => new Promise((resolve) => { resolveResponse = resolve; }), "knowledge");
+  const inFlight = run(`(async () => {
+    const state = currentConsole();
+    state.data = {writable: true, csrf_token: "fixture", project_id: "host"};
+    const pending = submitConsoleCommand("intelligence.search", {query: "note"});
+    clearEvidenceViews(state);
+    selectedProject = "child";
+    await pending;
+    return [Boolean(recentCommand(state, "intelligence.search")), Boolean(recentCommand(currentConsole(), "intelligence.search"))];
+  })()`);
+  resolveResponse({ok: true, json: async () => ({ok: true, request_id: "request-1", project_id: "host", result: {items: ["private"]}})});
+  assert.deepEqual(Array.from(await inFlight), [false, false]);
 });

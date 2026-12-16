@@ -1,6 +1,6 @@
 "use strict";
 
-const consolePages = new Set(["overview", "orchestrator", "projects", "tasks", "agents", "capabilities", "knowledge", "inbox", "deliverables", "settings"]);
+const consolePages = new Set(["overview", "orchestrator", "projects", "tasks", "agents", "capabilities", "knowledge", "inbox", "deliverables", "settings", "portfolio", "sessions", "marketplace", "review", "activity"]);
 const consoleStates = new Map();
 let consoleTaskView = "list";
 
@@ -23,10 +23,15 @@ async function refreshConsole() {
     const data = await response.json();
     if (data?.schema_version !== 1 || typeof data.project_id !== "string") throw new Error("The console response is unsupported.");
     if (state.scope && data.project_id !== state.scope) throw new Error("The console returned a different project.");
+    const previousEvidence = evidenceFingerprint(state.data);
     state.data = data;
     state.fault = "";
+    if (previousEvidence !== evidenceFingerprint(data)) clearEvidenceViews(state);
+    if (typeof readV17Action === "function" && state === currentConsole()) refreshEvidenceViews(state, readV17Action);
+    if (state === currentConsole() && typeof connectV17Events === "function") connectV17Events(state);
   } catch (error) {
     state.fault = error.message || "Console unavailable.";
+    clearEvidenceViews(state);
   } finally {
     state.loading = false;
     if (state === currentConsole()) {
@@ -47,6 +52,8 @@ function writeToken(state) {
 async function submitConsoleCommand(action, payload, retryEnvelope = null) {
   const state = currentConsole();
   const token = writeToken(state);
+  const viewAtRequest = state.evidenceEpoch || 0;
+  const evidenceRequest = evidenceReads.has(action);
   if (!token || state.pending || ((state.retry || state.hold) && !retryEnvelope && action !== "console.receipt")) return;
   const safePayload = state.scope ? {...payload, _project: state.scope} : payload;
   const envelope = retryEnvelope || {action, request_id: crypto.randomUUID(), payload: safePayload};
@@ -71,9 +78,16 @@ async function submitConsoleCommand(action, payload, retryEnvelope = null) {
     if (reply.request_id !== envelope.request_id || reply.project_id !== state.data.project_id) {
       throw new Error("The command receipt did not match the request.");
     }
-    const displayedPayload = action === "parallel.notifications.configure" ? {} : payload;
-    state.history.push({action, payload: displayedPayload, result: reply.result});
-    if (state.history.length > 60) state.history.shift();
+    if (evidenceRequest) {
+      if (state === currentConsole() && route()[0] === "knowledge") {
+        storeEvidenceView(state, viewAtRequest, {action, payload, result: reply.result});
+      }
+    } else {
+      const displayedPayload = ["parallel.notifications.configure", "intelligence.record", "memory.add"].includes(action) ? {} : payload;
+      state.history.push({action, payload: displayedPayload, result: reply.result});
+      if (state.history.length > 60) state.history.shift();
+      if (evidenceMutation(action)) clearEvidenceViews(state);
+    }
     state.revision += 1;
     if (action === "console.receipt") {
       if (reply.result?.state === "completed") {
@@ -97,6 +111,7 @@ async function submitConsoleCommand(action, payload, retryEnvelope = null) {
     if (state === currentConsole()) {
       byId("command-announcement").textContent = state.error || "Command completed. Project information is refreshing.";
       renderCommandCenter(route()[0]);
+      if (typeof afterV17Command === "function") afterV17Command(state, action);
       refresh();
     }
   }
@@ -339,12 +354,15 @@ function consoleSection(state, key) {
 }
 
 function renderCommandCenter(page) {
+  if (typeof renderV17Conversation === "function") renderV17Conversation(currentConsole(), page);
   const node = byId("command-center");
   node.hidden = !consolePages.has(page);
   if (node.hidden) return;
   const state = currentConsole();
   const inComposer = node.contains(document.activeElement) && document.activeElement?.matches("textarea, input, select");
-  if (inComposer && node.dataset.page === page && node.dataset.scope === state.scope && !state.pending) return;
+  const evidenceUnchanged = page !== "knowledge" || node.evidenceVersion === state.evidenceVersion;
+  if (inComposer && node.dataset.page === page && node.dataset.scope === state.scope && !state.pending && evidenceUnchanged) return;
+  node.evidenceVersion = state.evidenceVersion;
   node.dataset.page = page;
   node.dataset.scope = state.scope;
   const tasks = list(snapshot?.tasks);
@@ -354,23 +372,30 @@ function renderCommandCenter(page) {
     knowledge: ["agents", "workstreams", "missions"]
   };
   const viewKeys = {
-    orchestrator: ["planning", "capabilities", "governance", "parallel"], tasks: ["planning", "parallel"],
-    capabilities: ["capabilities", "tools", "governance"], knowledge: ["memory", "planning"], inbox: ["governance"], deliverables: ["planning"],
-    settings: ["monitor", "notifications"]
+    orchestrator: ["planning", "capabilities", "governance", "parallel", "orchestrator", "repository", "quality"],
+    tasks: ["planning", "parallel", "orchestrator"],
+    capabilities: ["capabilities", "tools", "governance"], knowledge: ["memory", "planning", "intelligence"],
+    inbox: ["governance", "orchestrator"], deliverables: ["planning", "repository", "quality"],
+    settings: ["monitor", "notifications", "lifecycle", "integrations", "portfolio"],
+    portfolio: ["portfolio"], marketplace: ["integrations", "tools", "governance"],
+    sessions: ["sessions", "orchestrator", "governance"], agents: ["sessions", "orchestrator"],
+    activity: ["sessions", "orchestrator"], review: ["repository", "quality", "governance"]
   };
   const signature = JSON.stringify([
     page, page === "inbox" ? location.hash : null, state.scope, Boolean(state.data), Boolean(writeToken(state)), state.fault, state.error, state.pending?.request_id,
-    state.retry?.request_id, state.hold?.request_id, state.revision,
+    state.retry?.request_id, state.hold?.request_id, state.revision, page === "knowledge" ? state.evidenceVersion : null,
     ...list(sourceKeys[page]).map((key) => snapshot?.[key]),
     ...list(viewKeys[page]).map((key) => consoleSection(state, key)),
     page === "tasks" ? consoleTaskView : null,
     page === "projects" ? [hostProject, projectDirectory] : null,
     page === "capabilities" ? onboarding.record?.routes : null,
-    page === "settings" ? Date.parse(monitorConfig(state)?.expires) > Date.now() : null
+    page === "settings" ? Date.parse(monitorConfig(state)?.expires) > Date.now() : null,
+    typeof v17ViewRevision === "function" ? v17ViewRevision(state, page) : null
   ]);
   if (node.renderSignature === signature) return;
   node.renderSignature = signature;
   const children = [];
+  if (["marketplace", "portfolio", "review"].includes(page)) children.push(consoleStatus(state));
   if (page === "overview") {
     if (state.data) {
       const welcome = consoleCard("Plan your next outcome", "Describe a goal, review the proposed work, and follow it through to evidence.");
@@ -420,7 +445,12 @@ function renderCommandCenter(page) {
   if (page === "deliverables") children.push(renderDeliverables(state), evidence(tasks, list(snapshot?.releases)));
   if (page === "agents") children.push(renderExecutionMetrics(state));
   if (page === "settings") children.push(...renderConsoleSettings(state));
-  if ((state.hold || state.retry) && !["agents", "orchestrator", "projects", "capabilities", "knowledge", "inbox", "deliverables", "settings"].includes(page)) {
+  if (typeof renderV17Sessions === "function" && ["sessions", "agents", "activity", "tasks", "inbox"].includes(page)) {
+    children.push(...renderV17Sessions(state, page));
+  }
+  if (typeof renderV17Review === "function") children.push(...renderV17Review(state, page));
+  if (typeof renderV17Catalog === "function") children.push(...renderV17Catalog(state, page));
+  if ((state.hold || state.retry) && !["agents", "orchestrator", "projects", "capabilities", "knowledge", "inbox", "deliverables", "settings", "sessions", "marketplace", "portfolio", "review"].includes(page)) {
     children.unshift(consoleStatus(state));
   }
   node.classList.toggle("has-command-content", children.length > 0);
@@ -428,6 +458,7 @@ function renderCommandCenter(page) {
 }
 
 function recentCommand(state, action, matches = () => true) {
+  if (evidenceReads.has(action)) return latestEvidenceView(state, [action], matches)?.result;
   return state.history.findLast((row) => row.action === action && matches(row))?.result;
 }
 
@@ -974,4 +1005,75 @@ function renderPolicyEditor(state, policy) {
   for (const input of form.querySelectorAll('input[type="number"]')) { input.min = "0"; input.step = "1"; }
   group.append(form);
   return group;
+}
+
+
+const evidenceReads = new Set(["intelligence.search", "intelligence.advise", "intelligence.reuse",
+  "intelligence.context-pack", "intelligence.resolve-pack", "intelligence.impact", "memory.search",
+  "memory.context", "memory.resume", "memory.export-preview", "memory.export"]);
+
+function evidenceMutation(action) {
+  return /^(intelligence|memory|repository|lifecycle)\./.test(action) && !evidenceReads.has(action)
+    && !["repository.inspect", "repository.show", "repository.list", "repository.pr", "lifecycle.diagnostics",
+      "lifecycle.onboarding.status", "lifecycle.templates.list", "lifecycle.templates.show",
+      "intelligence.list", "intelligence.status", "intelligence.performance", "memory.list", "memory.status",
+      "memory.workflow-preview"].includes(action);
+}
+
+function evidenceFingerprint(data) {
+  return JSON.stringify([data?.project_id, data?.intelligence, data?.memory]);
+}
+
+function clearEvidenceViews(state) {
+  state.evidenceEpoch = (state.evidenceEpoch || 0) + 1;
+  if (!state.evidenceViews?.length) return;
+  state.evidenceViews = [];
+  state.evidenceVersion = (state.evidenceVersion || 0) + 1;
+}
+
+function storeEvidenceView(state, epoch, entry) {
+  if (epoch !== (state.evidenceEpoch || 0)) return false;
+  const replacing = ["intelligence.search", "intelligence.advise"].includes(entry.action)
+    ? ["intelligence.search", "intelligence.advise"] : [entry.action];
+  state.evidenceViews = [...list(state.evidenceViews).filter(({action}) => !replacing.includes(action)),
+    {...entry, checkedAt: Date.now()}];
+  state.evidenceVersion = (state.evidenceVersion || 0) + 1;
+  return true;
+}
+
+function latestEvidenceView(state, actions, matches = () => true) {
+  return list(state.evidenceViews).findLast((row) => actions.includes(row.action) && matches(row));
+}
+
+async function refreshEvidenceViews(state, read) {
+  if (state.reevaluatingEvidence || route()[0] !== "knowledge" || !writeToken(state)) return;
+  const views = list(state.evidenceViews).filter(({checkedAt, action}) =>
+    !["memory.export", "memory.export-preview"].includes(action) && Date.now() - checkedAt >= 4000);
+  if (!views.length) return;
+  state.reevaluatingEvidence = true;
+  const epoch = state.evidenceEpoch || 0;
+  try {
+    for (const prior of views) {
+      if (state !== currentConsole() || route()[0] !== "knowledge" || epoch !== (state.evidenceEpoch || 0)) break;
+      let result;
+      try { result = await read(state, prior.action, prior.payload); } catch { result = null; }
+      if (state !== currentConsole() || route()[0] !== "knowledge" || epoch !== (state.evidenceEpoch || 0)) break;
+      if (!result) {
+        if (!state.evidenceViews.includes(prior)) continue;
+        state.evidenceViews = state.evidenceViews.filter((row) => row !== prior);
+        state.evidenceVersion = (state.evidenceVersion || 0) + 1;
+        renderCommandCenter("knowledge");
+      } else if (state.evidenceViews.includes(prior)) {
+        const changed = JSON.stringify(result) !== JSON.stringify(prior.result);
+        prior.checkedAt = Date.now();
+        if (changed) {
+          prior.result = result;
+          state.evidenceVersion = (state.evidenceVersion || 0) + 1;
+          renderCommandCenter("knowledge");
+        }
+      }
+    }
+  } finally {
+    state.reevaluatingEvidence = false;
+  }
 }

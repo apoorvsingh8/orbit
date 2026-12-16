@@ -1,4 +1,4 @@
-"""Isolated HTTPS listener for the explicitly enabled mobile read-only monitor."""
+"""Isolated HTTPS listeners for mobile monitoring and scoped portfolio actions."""
 
 import argparse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -66,7 +66,7 @@ def _tls(cert, key):
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, root, interface, port, peers, host, tls):
+    def __init__(self, root, interface, port, peers, host, tls, handler):
         self.root = root
         self.peers = peers
         self.https_host = host
@@ -74,7 +74,7 @@ class _Server(ThreadingHTTPServer):
         self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
         if interface.version == 6:
             self.address_family = socket.AF_INET6
-        super().__init__((str(interface), port), _Handler)
+        super().__init__((str(interface), port), handler)
 
     def server_bind(self):
         if self.address_family == socket.AF_INET6:
@@ -145,17 +145,19 @@ class _Handler(BaseHTTPRequestHandler):
     def _json(self, status, payload):
         self._send(status, encode(payload).encode("utf-8"), "application/json; charset=utf-8")
 
-    def do_GET(self):
+    def trusted_origin(self, *, api):
         hosts = self.headers.get_all("Host", [])
         origins = self.headers.get_all("Origin", [])
         site = self.headers.get_all("Sec-Fetch-Site", [])
         allowed = {self.server.authority}
         if self.server.server_port == 443:
             allowed.add(f"{self.server.https_host}:443")
+        return (len(hosts) == 1 and hosts[0].lower() in allowed and origins in ([], [self.server.url])
+                and (not api or site in ([], ["none"], ["same-origin"])))
+
+    def do_GET(self):
         target = self.requestline.split()[1]
-        if (len(hosts) != 1 or hosts[0].lower() not in allowed
-                or origins not in ([], [self.server.url])
-                or (target == "/api/monitor" and site not in ([], ["none"], ["same-origin"]))):
+        if not self.trusted_origin(api=target == "/api/monitor"):
             self._json(403, {"error": "Monitor origin denied"})
             return
         if target in ASSETS:
@@ -180,8 +182,67 @@ class _Handler(BaseHTTPRequestHandler):
     do_POST = do_PUT = do_PATCH = do_DELETE = do_OPTIONS = _no_write
 
 
-def create_server(root, *, bind, peers, cert, key, host=None, port=8843):
-    """Build a dedicated authenticated read listener without changing workspace state."""
+class _PortfolioHandler(_Handler):
+    path_prefix = "/api/portfolio"
+
+    def do_GET(self):
+        from .portfolio import remote_status
+
+        if not self.trusted_origin(api=True):
+            return self._json(403, {"error": "Portfolio origin denied"})
+        if self.requestline.split()[1] != self.path_prefix:
+            return self._json(404, {"error": "Portfolio route unavailable"})
+        credentials = self.headers.get_all("Authorization", [])
+        try:
+            require(len(credentials) == 1, "Portfolio authorization required")
+            result = remote_status(self.server.root, credentials[0])
+        except (OSError, KeyError, TypeError, ValueError):
+            self._json(403, {"error": "Portfolio authorization required"})
+        else:
+            self._json(200, result)
+
+    def do_POST(self):
+        from .commands import decode
+        from .portfolio import REMOTE_ACTIONS, remote_action
+
+        lengths = self.headers.get_all("Content-Length", [])
+        if (len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,6}", lengths[0])
+                or self.headers.get_all("Transfer-Encoding") or self.headers.get_all("Content-Encoding")):
+            return self._json(400, {"error": "Invalid portfolio request framing"})
+        size = int(lengths[0])
+        if not 1 <= size <= 8192:
+            return self._json(413, {"error": "Portfolio request exceeds its size limit"})
+        if (len(self.headers.get_all("Content-Type", [])) != 1
+                or self.headers.get_content_type() != "application/json"):
+            return self._json(415, {"error": "Expected application/json"})
+        try:
+            body = self.rfile.read(size)
+            require(len(body) == size, "Incomplete portfolio request")
+        except (OSError, ValueError):
+            return self._json(400, {"error": "Invalid portfolio request"})
+        if not self.trusted_origin(api=True):
+            return self._json(403, {"error": "Portfolio origin denied"})
+        target = self.requestline.split()[1]
+        action = target.removeprefix(self.path_prefix + "/")
+        if action not in REMOTE_ACTIONS or target != f"{self.path_prefix}/{action}":
+            return self._json(404, {"error": "Portfolio route unavailable"})
+        credentials = self.headers.get_all("Authorization", [])
+        if len(credentials) != 1:
+            return self._json(403, {"error": "Portfolio authorization required"})
+        try:
+            payload = decode(body)
+        except ValueError:
+            return self._json(400, {"error": "Invalid portfolio request"})
+        try:
+            result = remote_action(self.server.root, credentials[0], action, payload)
+        except (OSError, KeyError, TypeError, ValueError):
+            self._json(403, {"error": "Portfolio request refused or held"})
+        else:
+            self._json(200, result)
+
+
+def create_server(root, *, bind, peers, cert, key, host=None, port=8843, portfolio_actions=False):
+    """Build exactly one private HTTPS surface for the selected root."""
     root = Path(root).resolve(strict=True)
     interface = private_address(bind)
     allowed = frozenset(private_address(peer) for peer in peers)
@@ -190,8 +251,10 @@ def create_server(root, *, bind, peers, cert, key, host=None, port=8843):
             "Provide explicit peer IPs on the listener network family")
     require(type(port) is int and 0 <= port <= 65535, "Invalid monitoring port")
     authority = certificate_host(host, interface)
-    require(remote_monitor_enabled(root), "Enable an unexpired monitoring bearer before serving")
-    return _Server(root, interface, port, allowed, authority, _tls(cert, key))
+    if not portfolio_actions:
+        require(remote_monitor_enabled(root), "Enable an unexpired monitoring bearer before serving")
+    handler = _PortfolioHandler if portfolio_actions else _Handler
+    return _Server(root, interface, port, allowed, authority, _tls(cert, key), handler)
 
 
 def main(argv=None):
@@ -205,10 +268,12 @@ def main(argv=None):
     serve.add_argument("--port", type=int, default=8843)
     serve.add_argument("--cert", required=True, type=Path)
     serve.add_argument("--key", required=True, type=Path)
+    serve.add_argument("--portfolio-actions", action="store_true",
+                       help="Use the separate scoped portfolio API instead of the mobile monitor")
     args = parser.parse_args(argv)
     try:
         with create_server(args.root, bind=args.bind, peers=args.peer, cert=args.cert, key=args.key,
-                           host=args.host, port=args.port) as server:
+                           host=args.host, port=args.port, portfolio_actions=args.portfolio_actions) as server:
             print(server.url, flush=True)
             server.serve_forever()
     except KeyboardInterrupt:

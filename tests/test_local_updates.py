@@ -10,6 +10,7 @@ import unittest
 from zipfile import ZipFile
 
 from project_os import onboarding
+from project_os.portability import WINDOWS
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,7 +38,7 @@ class LocalUpdateTests(unittest.TestCase):
     def installation(self, *args, success=True):
         return self.call("installation", *args, success=success)
 
-    def candidate(self):
+    def candidate(self, *, broken_dashboard=False):
         source = self.root / "candidate"
         files, _ = onboarding.payload(ROOT)
         for name, data in files.items():
@@ -45,6 +46,8 @@ class LocalUpdateTests(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
         (source / "README.md").write_text("# Reviewed candidate\n")
+        if broken_dashboard:
+            (source / "project_os/dashboard_launcher.py").write_text("raise SystemExit(42)\n", encoding="utf-8")
         result = subprocess.check_output(
             [sys.executable, "-B", str(ROOT / "workstreams/OS02/distribution.py"), "build",
              "--source", str(source), "--output", str(self.channel / "candidate.zip"), "--release-manifest"],
@@ -69,8 +72,9 @@ class LocalUpdateTests(unittest.TestCase):
         guided = self.call("--workspace", str(self.workspace), "--no-launch", "--no-browser")
         self.assertEqual(guided["update"]["status"], "available")
         self.assertEqual(guided["release"], self.original)
-        dashboard = self.call("dashboard", "status", "--workspace", str(self.workspace))
-        self.assertEqual(dashboard["update"]["sha256"], candidate["sha256"])
+        if not WINDOWS:
+            dashboard = self.call("dashboard", "status", "--workspace", str(self.workspace))
+            self.assertEqual(dashboard["update"]["sha256"], candidate["sha256"])
         self.assertIn("approved SHA-256", self.installation("update", "--sha256", "f" * 64, success=False))
         self.assertEqual(onboarding.verify_release(self.installed), self.original)
 
@@ -114,6 +118,50 @@ class LocalUpdateTests(unittest.TestCase):
         self.assertIn("Unsafe archive path", self.installation("update", "--sha256", forged, success=False))
         self.assertEqual(onboarding.verify_release(self.installed), self.original)
         self.assertFalse((self.root / "outside").exists())
+
+    def test_auto_selects_only_the_pinned_archive_and_rollback_disarms(self):
+        candidate = self.candidate()
+        self.installation("source", "--directory", str(self.channel))
+        args = ("--workspace", str(self.workspace), "--no-launch", "--no-browser")
+        self.assertEqual(self.installation("auto")["status"], "disabled")
+        self.installation("auto", "--sha256", "1" * 64)
+        initial = self.call(*args, "--template", "team")
+        self.assertEqual(initial["automatic_update"]["status"], "waiting")
+        self.assertEqual(initial["template"]["roles"]["status"], "created")
+        self.assertEqual(onboarding.verify_release(self.installed), self.original)
+
+        self.assertEqual(self.installation("auto", "--sha256", candidate["sha256"])["status"], "armed")
+        archive = self.channel / "candidate.zip"
+        reviewed = archive.read_bytes()
+        archive.write_bytes(reviewed + b"corruption")
+        self.assertEqual(self.call(*args)["automatic_update"]["status"], "held")
+        self.assertEqual(onboarding.verify_release(self.installed), self.original)
+
+        archive.write_bytes(reviewed)
+        self.assertIn("workspace already belongs", self.call(*args, "--project-id", "other", success=False))
+        self.assertEqual(onboarding.verify_release(self.installed), self.original)
+        report = self.call(*args)
+        self.assertEqual(report["automatic_update"]["previous"], self.original)
+        self.assertEqual(report["automatic_update"]["status"], "selected")
+        self.assertEqual(report["release"], candidate["release"])
+        self.assertEqual(self.call(*args)["automatic_update"]["status"], "inactive")
+        self.installation("rollback", "--release", self.original)
+        self.assertEqual(self.call(*args)["automatic_update"]["status"], "disabled")
+        self.assertEqual(onboarding.verify_release(self.installed), self.original)
+
+    @unittest.skipIf(WINDOWS, "Managed dashboard restart uses POSIX")
+    def test_unhealthy_auto_release_restores_previous_managed_dashboard(self):
+        candidate = self.candidate(broken_dashboard=True)
+        self.call("--workspace", str(self.workspace), "--no-launch", "--no-browser")
+        self.installation("source", "--directory", str(self.channel))
+        self.installation("auto", "--sha256", candidate["sha256"])
+        self.addCleanup(self.call, "dashboard", "stop", "--workspace", str(self.workspace))
+        opened = self.call("dashboard", "open", "--workspace", str(self.workspace), "--port", "0", "--no-browser")
+        self.assertEqual(opened["status"], "running")
+        self.assertEqual(opened["automatic_update"]["status"], "rolled_back")
+        self.assertEqual(opened["automatic_update"]["rejected_release"], candidate["release"])
+        self.assertEqual(onboarding.verify_release(self.installed), self.original)
+        self.assertEqual(self.installation("auto")["status"], "disabled")
 
 
 def sha256_file(path):

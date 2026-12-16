@@ -31,6 +31,8 @@ def parser():
     root.add_argument("--root", default=".")
     command = root.add_subparsers(dest="command", required=True)
     command.add_parser("command", help="Read one versioned command as JSON on stdin")
+    console = command.add_parser("console", help="Read the versioned project console")
+    console.add_argument("--project", help="Select an enrolled project by ID")
     command.add_parser("remote-monitor", add_help=False, help="Serve a dedicated read-only HTTPS monitor")
 
     for name in ("init", "adopt"):
@@ -230,6 +232,10 @@ def mutation(store, state, args):
 
 
 def run(args):
+    if args.command == "console":
+        from .commands import console
+
+        return console(args.root, args.project)
     if args.command == "mission":
         from .missions import manage
         return manage(args.root, args)

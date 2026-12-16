@@ -1,11 +1,13 @@
 """Disposable lifecycle, recovery package and installation tests."""
 
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from project_os import lifecycle, onboarding
@@ -63,6 +65,38 @@ class DistributionTests(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             self.handle("backup.restore", name="recovery", destination="copy")
 
+    def test_custom_team_template_is_reusable_and_does_not_register_agents(self):
+        template = {"template": "team-review", "title": "Team review", "brief": "# Review\n",
+                    "roles": [{"id": "reviewer", "responsibilities": "Check the evidence", "capabilities": ["qa"]}]}
+        self.assertEqual(self.handle("templates.save", **template)["status"], "saved")
+        self.assertEqual(self.handle("templates.save", **template)["status"], "preserved")
+        with self.assertRaises(ValueError):
+            self.handle("templates.save", **{**template, "title": "Replacement"})
+        with self.assertRaises(ValueError):
+            self.handle("templates.save", **{**template, "template": "../outside"})
+        self.assertEqual(self.handle("templates.show", template="team-review"), template)
+        listing = self.handle("templates.list")
+        self.assertEqual(listing["items"][-1]["role_count"], 1)
+        result = self.handle("templates.apply", template="team-review")
+        role_path = self.workspace / result["roles"]["path"]
+        self.assertEqual(json.loads(role_path.read_text())["roles"], template["roles"])
+        self.assertEqual(Store(self.workspace).replay()[1]["agents"], {})
+        role_path.write_text("Operator-edited roles")
+        self.assertEqual(self.handle("templates.apply", template="team-review")["roles"]["status"], "preserved")
+        self.assertEqual(role_path.read_text(), "Operator-edited roles")
+        self.handle("backup.create", name="with-team")
+        restored = self.handle("backup.restore", name="with-team", destination="second")
+        other = self.workspace / restored["path"]
+        self.assertEqual(lifecycle.handle(other, "lifecycle.templates.show", {"template": "team-review"}), template)
+
+    def test_existing_brief_is_preserved_without_unrelated_team_roles(self):
+        frame = self.workspace / "stages" / "01_frame"
+        frame.mkdir(parents=True)
+        (frame / "brief.md").write_bytes(b"Original operator brief\n")
+        self.assertEqual(self.handle("templates.apply", template="team")["status"], "preserved")
+        self.assertFalse((frame / "team-template.json").exists())
+        self.assertEqual((frame / "brief.md").read_bytes(), b"Original operator brief\n")
+
     def test_deterministic_zip_and_invalid_restore(self):
         first, second = (self.fixture / name for name in ("first.zip", "second.zip"))
         files = {"setup.py": b"fixture", "docs/example.md": b"doc"}
@@ -76,6 +110,27 @@ class DistributionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             restore(bad, self.fixture / "untouched")
         self.assertFalse((self.fixture / "untouched").exists())
+
+    def test_distribution_walk_ignores_transient_workspaces(self):
+        source = self.fixture / "source"
+        for name in ("setup.py", "project-os", "project_os/onboarding.py", "project_os/dashboard.py",
+                     "workstreams/OS01/dashboard/index.html", "workstreams/OS05/INTELLIGENCE-v17.md"):
+            item = source / name
+            item.parent.mkdir(parents=True, exist_ok=True)
+            item.write_bytes(b"Fixture\n")
+        transient = source / "workstreams/OS05/temporary-workspace"
+        transient.mkdir()
+        scandir = os.scandir
+
+        def scan(path):
+            if Path(path) == transient:
+                raise FileNotFoundError("Disposable workstream fixture finished")
+            return scandir(path)
+
+        with patch.object(os, "scandir", side_effect=scan):
+            files, _ = onboarding.payload(source)
+        self.assertIn("workstreams/OS05/INTELLIGENCE-v17.md", files)
+        self.assertFalse(any("temporary-workspace" in name for name in files))
 
     def test_explicit_install_rollback_and_checksum_refusal(self):
         install = self.fixture / "install"
