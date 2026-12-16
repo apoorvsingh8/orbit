@@ -1,9 +1,9 @@
 """Integrate supported host observations with the local monitor."""
 
+import os
 from pathlib import Path
 import time
 
-from workstreams.OS05.host_poll import poll
 from workstreams.OS05.host_sync import host_status, targets
 
 from . import claude_events, host_activity
@@ -35,6 +35,9 @@ def summary(root, now=None):
 
 
 def observed_poll(root, *, socket=None, timeout=8, command=None, transport=None):
+    require(os.name == "posix", "Polling Desktop observations requires a POSIX host")
+    from workstreams.OS05.host_poll import poll
+
     return poll(root, socket=socket, timeout=timeout, command=command, transport=transport)
 
 

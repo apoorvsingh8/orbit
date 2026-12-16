@@ -3,7 +3,6 @@
 import json
 import os
 from pathlib import Path
-import pwd
 import re
 import subprocess
 import sys
@@ -37,6 +36,8 @@ def _valid_route(provider, model):
 
 
 def _child_env(home, scratch):
+    import pwd
+
     return {
         "PATH": "/usr/bin:/bin",
         "HOME": str(home),

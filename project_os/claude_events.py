@@ -3,7 +3,6 @@
 import argparse
 from collections import defaultdict
 from contextlib import contextmanager
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -115,6 +114,8 @@ def _cached(journal, project, sessions):
 
 @contextmanager
 def _writer(journal):
+    import fcntl
+
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     descriptor = os.open(journal.path, flags)
     try:
@@ -126,6 +127,7 @@ def _writer(journal):
 
 def record(root, payload, *, now=None):
     """Save one validated signal with local receipt time. Never acts on hook content."""
+    require(os.name == "posix", "Recording Claude observations requires a POSIX host")
     observed_at = now if now is not None else utc_now()
     current = timestamp(observed_at)
     journal = _journal(root)

@@ -11,12 +11,11 @@ import os
 from pathlib import Path
 import re
 from secrets import token_urlsafe
-import signal
 import socket
 from socketserver import StreamRequestHandler, TCPServer
 import subprocess
 import sys
-from threading import Thread
+from threading import Event, Thread
 import time
 from urllib.error import URLError
 from urllib.request import ProxyHandler, build_opener
@@ -80,11 +79,13 @@ def working(state):
 
 
 def worker(root, runtime, preferred_port, key):
-    from .dashboard import serve
+    from .dashboard import create_server
 
     project = Store(root).replay()[1]["project"]
     if not project:
         raise ValueError("Dashboard workspace is incomplete")
+
+    stop_requested = Event()
 
     class Handler(StreamRequestHandler):
         def handle(self):
@@ -97,31 +98,37 @@ def worker(root, runtime, preferred_port, key):
                 command = request.get("command")
                 if command not in ("status", "stop"):
                     return
-                self.wfile.write(b"ok\n")
                 if command == "stop":
-                    os.kill(os.getpid(), signal.SIGINT)
+                    stop_requested.set()
+                self.wfile.write(b"ok\n")
             except (OSError, ValueError, TypeError):
                 return
 
-    with worker_lock(runtime), TCPServer((LOOPBACK, 0), Handler) as server:
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-
-        def ready(url):
-            replace(runtime / "state.json", {"key": key, "control_port": server.server_address[1],
-                    "url": url.rstrip("/") + "/", "workspace": str(root),
-                    "project_id": project["id"], "release": Path(__file__).resolve().parents[1].name})
-
+    with worker_lock(runtime):
         try:
+            http_server = create_server(root, preferred_port, settings_writes=True)
+        except OSError as error:
+            if not preferred_port or error.errno != errno.EADDRINUSE:
+                raise
+            http_server = create_server(root, 0, settings_writes=True)
+
+        with http_server, TCPServer((LOOPBACK, 0), Handler) as control_server:
+            thread = Thread(target=control_server.serve_forever, daemon=True)
+            thread.start()
             try:
-                serve(root, preferred_port, settings_writes=True, on_ready=ready)
-            except OSError as error:
-                if not preferred_port or error.errno != errno.EADDRINUSE:
-                    raise
-                serve(root, 0, settings_writes=True, on_ready=ready)
-        finally:
-            server.shutdown()
-            thread.join()
+                url = f"http://{LOOPBACK}:{http_server.server_port}"
+                replace(runtime / "state.json", {"key": key, "control_port": control_server.server_address[1],
+                        "url": url + "/", "workspace": str(root), "project_id": project["id"],
+                        "release": Path(__file__).resolve().parents[1].name})
+                print(url, flush=True)
+                http_server.timeout = 0.25
+                while not stop_requested.is_set():
+                    http_server.handle_request()
+            except KeyboardInterrupt:
+                pass
+            finally:
+                control_server.shutdown()
+                thread.join()
 
 
 def stop(runtime, state):

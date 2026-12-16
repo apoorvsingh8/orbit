@@ -174,7 +174,8 @@ class ServiceJournal:
             try:
                 db.execute("BEGIN IMMEDIATE")
             except sqlite3.OperationalError as exc:
-                if getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_BUSY or "database is locked" in str(exc):
+                if ("database is locked" in str(exc)
+                        or getattr(exc, "sqlite_errorcode", None) == getattr(sqlite3, "SQLITE_BUSY", -1)):
                     raise ValueError("Service runner is already active") from None
                 raise
             yield

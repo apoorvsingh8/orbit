@@ -8,6 +8,7 @@ import socket
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+import time
 import unittest
 from urllib.request import ProxyHandler, build_opener
 
@@ -130,3 +131,32 @@ class OnboardingTests(unittest.TestCase):
         self.assertEqual(self.run_cli(launcher, "dashboard", "status", "--workspace", self.workspace)["status"],
                          "stopped")
         self.assertFalse(self.started_provider.exists())
+
+    def test_managed_dashboard_stops_when_worker_ignores_sigint(self):
+        from project_os.dashboard_launcher import control, stop
+
+        self.setup_project("--plans", "none", "--no-launch")
+        runtime = self.fixture / "Dashboard runtime"
+        runtime.mkdir()
+        launcher = (
+            "import signal,sys; from pathlib import Path; "
+            "signal.signal(signal.SIGINT, signal.SIG_IGN); sys.path.insert(0, sys.argv[1]); "
+            "from project_os.dashboard_launcher import worker; "
+            "worker(Path(sys.argv[2]), Path(sys.argv[3]), 0, 'fixture-control-key')"
+        )
+        with subprocess.Popen([sys.executable, "-I", "-B", "-c", launcher,
+                               str(ROOT), str(self.workspace), str(runtime)],
+                              cwd=self.fixture, env=self.env, stdout=subprocess.DEVNULL) as child:
+            try:
+                path = runtime / "state.json"
+                deadline = time.monotonic() + 10
+                while not path.is_file() and child.poll() is None and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertTrue(path.is_file(), f"Dashboard worker did not start, exit status {child.poll()}")
+                state = json.loads(path.read_text(encoding="utf-8"))
+                self.assertTrue(control(state, "status"))
+                stop(runtime, state)
+                self.assertEqual(child.wait(timeout=3), 0)
+            finally:
+                if child.poll() is None:
+                    child.kill()

@@ -2,7 +2,6 @@
 
 import argparse
 from datetime import datetime, timezone
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -161,6 +160,10 @@ def _samples(payload, project_id, registered, current):
 
 def ingest(root, payload, *, now=None):
     """Persist only fresh-in-order, registered, allowlisted Desktop metadata."""
+    if os.name != "posix":
+        raise ValueError("Recording Desktop observations requires a POSIX host")
+    import fcntl
+
     current = _time(now or _now())
     project_id, registered, directory = _registry(root)
     entries = _samples(payload, project_id, registered, current)

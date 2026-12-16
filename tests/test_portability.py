@@ -8,9 +8,11 @@ import queue
 import subprocess
 import sys
 import tempfile
+from textwrap import dedent
 import threading
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.request import ProxyHandler, Request, build_opener
 from zipfile import ZipFile
 
@@ -62,6 +64,43 @@ class PortabilityTests(unittest.TestCase):
         self.assertIn("Toolkit''s Copy", text)
         self.assertIn("Operator''s workspace", text)
         self.assertIn("python '", text)
+
+    def test_console_reads_without_posix_fcntl_or_pwd(self):
+        self.cli(ROOT / "project-os", "--root", self.fixture, "init", "portable-imports")
+        code = dedent("""\
+            import sys
+            from threading import Thread
+            from urllib.request import ProxyHandler, build_opener
+
+            sys.modules['fcntl'] = sys.modules['pwd'] = None
+            sys.path.insert(0, sys.argv[1])
+            from project_os.dashboard import create_server
+
+            with create_server(sys.argv[2], 0) as server:
+                server.timeout = 5
+                request_thread = Thread(target=server.handle_request)
+                request_thread.start()
+                opener = build_opener(ProxyHandler({}))
+                with opener.open(f'http://127.0.0.1:{server.server_port}/api/console', timeout=5) as result:
+                    sys.stdout.buffer.write(result.read())
+                request_thread.join()
+            """)
+        process = subprocess.run(
+            [sys.executable, "-B", "-c", code, str(ROOT), str(self.fixture)],
+            cwd=self.fixture, capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(process.returncode, 0, process.stderr)
+        console = json.loads(process.stdout)
+        self.assertEqual(console["project_id"], "portable-imports")
+        self.assertEqual(console["status"]["host_sync"]["threads"], [])
+
+    def test_dashboard_listener_starts_without_reverse_dns(self):
+        from project_os.dashboard import create_server
+
+        with patch("socket.getfqdn", side_effect=AssertionError("Unexpected reverse DNS lookup")):
+            with create_server(self.fixture, 0) as server:
+                self.assertEqual(server.server_name, "127.0.0.1")
+                self.assertGreater(server.server_port, 0)
 
     @unittest.skipUnless(os.name == "nt", "Service guard applies on Windows")
     def test_windows_rejects_background_service_tick(self):
@@ -115,25 +154,38 @@ class PortabilityTests(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["result"]["project_id"], receipt["project"]["project_id"])
 
-        process = subprocess.Popen([sys.executable, "-B", str(setup), "dashboard", "foreground",
-                                    "--workspace", str(workspace), "--port", "0"], cwd=self.fixture,
-                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        diagnostics = self.fixture / "foreground.stderr"
+        with diagnostics.open("wb") as stderr:
+            process = subprocess.Popen([sys.executable, "-X", "utf8", "-B", str(setup), "dashboard",
+                                        "foreground", "--workspace", str(workspace), "--port", "0"],
+                                       cwd=self.fixture, stdout=subprocess.PIPE, stderr=stderr, text=True)
         try:
             ready = queue.Queue()
             threading.Thread(target=lambda: ready.put(process.stdout.readline()), daemon=True).start()
-            url = ready.get(timeout=20).strip()
-            self.assertRegex(url, r"^http://127\.0\.0\.1:\d+/?$")
+            try:
+                url = ready.get(timeout=20).strip()
+            except queue.Empty:
+                self.fail(f"Foreground dashboard did not announce readiness: {diagnostics.read_text(errors='replace')}")
+            self.assertRegex(url, r"^http://127\.0\.0\.1:\d+/?$", diagnostics.read_text(errors="replace"))
             opener = build_opener(ProxyHandler({}))
-            with closing(opener.open(url.rstrip("/") + "/api/console", timeout=10)) as response:
+            console_url = url.rstrip("/") + "/api/console"
+            with closing(opener.open(console_url, timeout=10)) as response:
                 console = json.load(response)
             self.assertEqual(console["project_id"], receipt["project"]["project_id"])
             self.assertTrue(console["writable"])
+            with self.assertRaises(HTTPError) as invalid_query:
+                opener.open(console_url + "?project", timeout=10)
+            with closing(invalid_query.exception) as error:
+                self.assertEqual(error.code, 400)
             message = {"action": "lifecycle.diagnostics", "request_id": "platform-http", "payload": {}}
             request = Request(url.rstrip("/") + "/api/commands", json.dumps(message).encode(),
                               headers={"Content-Type": "application/json", "Origin": url.rstrip("/"),
                                        "X-Project-OS-CSRF": console["csrf_token"]})
             with closing(opener.open(request, timeout=10)) as response:
                 self.assertTrue(json.load(response)["ok"])
+        except HTTPError as error:
+            with closing(error):
+                self.fail(f"Foreground dashboard returned HTTP {error.code}: {error.read(4096)!r}")
         finally:
             process.terminate()
             try:

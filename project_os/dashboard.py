@@ -6,6 +6,7 @@ import json
 import mimetypes
 import re
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import commands
@@ -73,6 +74,13 @@ def status(root, *, federation=True):
             "releases": list(state["releases"].values()), "workstreams": rows,
             "projects": project_directory(root) if federation else [],
             "host_sync": host, **snapshot(root, observed)}
+
+
+class LoopbackHTTPServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # The listener uses a numeric address. HTTPServer's reverse DNS lookup can delay readiness.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def create_server(root, port, *, settings_writes=False):
@@ -158,7 +166,8 @@ def create_server(root, port, *, settings_writes=False):
                     if not re.fullmatch(r"/api/console(?:\?[^\s#]*)?", self.requestline.split()[1]):
                         raise SettingsError(404, "Dashboard endpoint unavailable")
                     _check_origin(self.headers, origin, required=False)
-                    arguments = parse_qs(parsed.query, keep_blank_values=True, strict_parsing=True, max_num_fields=1)
+                    arguments = (parse_qs(parsed.query, keep_blank_values=True, strict_parsing=True, max_num_fields=1)
+                                 if parsed.query else {})
                     if arguments and set(arguments) != {"project"}:
                         raise SettingsError(400, "Use a single project query parameter")
                     data = commands.console(root, arguments["project"][0] if arguments else None)
@@ -214,7 +223,7 @@ def create_server(root, port, *, settings_writes=False):
             mime = mimetypes.guess_type(resource.name)[0] or "application/octet-stream"
             self.send(200, resource.read_bytes(), mime)
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return LoopbackHTTPServer(("127.0.0.1", port), Handler)
 
 
 def serve(root, port, *, settings_writes=False, on_ready=None):
