@@ -1,4 +1,4 @@
-"""Browser-side style and interaction predicates for the bounded Orbit controls."""
+"""Rendered Orbit checks for navigation, action controls, and edge accents."""
 
 import os
 
@@ -59,6 +59,9 @@ EDGE_AUDIT = r"""
           }
           return this.painted(style.backgroundColor) && style.backgroundColor !== surface && parseFloat(style.paddingInlineStart) >= 4;
         },
+        quietNavigation(node) {
+          return node.matches('#primary-nav a[href], #primary-nav button.nav-toggle');
+        },
         chevron(node) {
           const style = getComputedStyle(node);
           if (style.display === 'list-item' &&
@@ -88,8 +91,15 @@ EDGE_AUDIT = r"""
           }
           for (const control of controls ? all.filter(node => node.matches(controls)) : []) {
             if (!this.visible(control) || control.matches(':disabled')) continue;
-            if (!this.bound(control)) problems.push([this.scope(control), 'no visible control boundary']);
-            if (control.tagName === 'SUMMARY' && !this.chevron(control)) {
+            const navigation = this.quietNavigation(control);
+            const textLink = control.matches('a.secondary-link[href]');
+            if (!navigation && !textLink && !this.bound(control)) {
+              problems.push([this.scope(control), 'no visible control boundary']);
+            }
+            if (textLink && !getComputedStyle(control).textDecorationLine.includes('underline')) {
+              problems.push([this.scope(control), 'text link has no underline']);
+            }
+            if (control.matches('summary, .nav-toggle') && !this.chevron(control)) {
               problems.push([this.scope(control), 'disclosure has no state chevron']);
             }
           }
@@ -109,9 +119,15 @@ EDGE_AUDIT = r"""
       assert.deepEqual(result.problems, [], `Computed boundaries at ${label}`);
     }
 
-    async function checkControlStates(selector, label) {
+    async function checkControlStates(selector, label, {quietHover = false} = {}) {
       const states = [['hover'], ['focus', 'focus-visible'], ['active']];
       const replaced = error => /Could not find node with given id|No node with given id/i.test(String(error));
+      const appearance = `(() => {
+        const node = document.querySelector(${JSON.stringify(selector)});
+        const style = getComputedStyle(node);
+        const label = getComputedStyle(node.querySelector('span') || node);
+        return [style.color, style.backgroundColor, label.fontWeight, label.textDecorationLine];
+      })()`;
       for (const forcedPseudoClasses of states) {
         for (let attempt = 0; attempt < 3; attempt++) {
           let nodeId;
@@ -119,8 +135,14 @@ EDGE_AUDIT = r"""
             const {root} = await send('DOM.getDocument');
             ({nodeId} = await send('DOM.querySelector', {nodeId: root.nodeId, selector}));
             assert(nodeId, `There's no ${label} control`);
+            const checkHover = quietHover && forcedPseudoClasses.includes('hover');
+            const resting = checkHover ? await evaluate(appearance) : null;
             await send('CSS.forcePseudoState', {nodeId, forcedPseudoClasses});
             await checkEdges(`${label}: ${forcedPseudoClasses.join('+')}`, selector, 'button, select, summary, nav a, input');
+            if (checkHover) {
+              await waitFor(`JSON.stringify(${appearance}) !== ${JSON.stringify(JSON.stringify(resting))}`,
+                label + ' uses a visible hover cue');
+            }
             if (forcedPseudoClasses.includes('focus-visible')) {
               const outline = await evaluate(`(() => {
                 const style = getComputedStyle(document.querySelector(${JSON.stringify(selector)}));
@@ -139,6 +161,47 @@ EDGE_AUDIT = r"""
           }
         }
       }
+    }
+
+    async function checkQuietNavigation(width) {
+      const selected = '#primary-nav a[aria-current="page"]';
+      const ordinary = '#primary-nav .nav-group:first-child a:not([aria-current])';
+      const geometry = await evaluate(`(() => {
+        const selected = document.querySelector(${JSON.stringify(selected)});
+        const ordinary = document.querySelector(${JSON.stringify(ordinary)});
+        const toggle = document.querySelector('#primary-nav #manage-toggle');
+        const transparent = color => ['transparent', 'rgba(0, 0, 0, 0)'].includes(color);
+        function item(node) {
+          const css = getComputedStyle(node);
+          let parent = node.parentElement;
+          while (parent && transparent(getComputedStyle(parent).backgroundColor)) parent = parent.parentElement;
+          const surface = parent && getComputedStyle(parent).backgroundColor;
+          return {
+            width: node.getBoundingClientRect().width,
+            height: node.getBoundingClientRect().height,
+            edges: ['Top', 'Right', 'Bottom', 'Left'].map(side =>
+              parseFloat(css['border' + side + 'Width']) > 0 &&
+              !transparent(css['border' + side + 'Color'])),
+            filled: !transparent(css.backgroundColor) && css.backgroundColor !== surface,
+            cues: [css.color, css.backgroundColor, css.fontWeight, css.textDecorationLine]
+          };
+        }
+        return {selected: item(selected), ordinary: item(ordinary), toggle: item(toggle), tag: toggle.tagName,
+                expanded: toggle.getAttribute('aria-expanded'), controls: Boolean(document.getElementById(toggle.getAttribute('aria-controls')))};
+      })()`);
+      for (const name of ['ordinary', 'selected', 'toggle']) {
+        const target = geometry[name];
+        const minimum = width === 360 ? 44 : 24;
+        assert(target.width >= minimum && target.height >= minimum, `Usable ${name} navigation target at ${width}px`);
+        assert(!target.edges.every(Boolean), `${name} navigation should not have a button frame`);
+      }
+      assert(!geometry.ordinary.filled && !geometry.toggle.filled, 'Idle navigation has no persistent pill fill');
+      assert.notDeepEqual(geometry.selected.cues, geometry.ordinary.cues, 'Selected page has a visible cue');
+      assert.equal(geometry.tag, 'BUTTON', 'Navigation group remains a real disclosure button');
+      assert(geometry.controls && ['true', 'false'].includes(geometry.expanded), 'Disclosure exposes its controlled group and state');
+      await checkControlStates(ordinary, 'quiet navigation link', {quietHover: true});
+      await checkControlStates(selected, 'selected navigation');
+      await checkControlStates('#primary-nav #manage-toggle', 'quiet navigation disclosure', {quietHover: true});
     }
 """
 
@@ -184,7 +247,8 @@ SURFACE_PROBES = r"""
         }
         await checkEdges(`${mode} ${visualMode} ${width}`);
         if (mode === 'orbit') {
-          await checkControlStates('#primary-nav a[aria-current="page"]', 'selected navigation');
+          await send('Input.dispatchMouseEvent', {type: 'mouseMoved', x: width - 2, y: 898});
+          await checkQuietNavigation(width);
           if (width === 360 && await evaluate("Boolean(document.querySelector('#mobile-nav-drawer')?.open)")) {
             await evaluate('document.querySelector("#close-nav-drawer").click()');
             await waitFor("!document.querySelector('#mobile-nav-drawer').open", 'mobile drawer closed before checking main controls');

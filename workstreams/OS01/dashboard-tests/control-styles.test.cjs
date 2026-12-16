@@ -27,3 +27,13 @@ test("native select and summary controls have closed and open chevrons", () => {
   assert.match(style, /details > summary,[^{}]+\{[^{}]*background-image:\s*var\(--chevron-down\)/);
   assert.match(style, /details\[open\] > summary,[^{}]+\{[^{}]*background-image:\s*var\(--chevron-up\)/);
 });
+
+test("sidebar links use a selected fill and content links have a text cue", () => {
+  const style = readFileSync(join(dashboard, "styles.css"), "utf8");
+  const sidebarLink = style.match(/^#primary-nav a \{([^{}]+)\}/m)[1];
+  const textLink = style.match(/^main a\[href\]:not\(\.console-primary-link, \.metric\) \{([^{}]+)\}/m)[1];
+  assert.doesNotMatch(sidebarLink, /\bborder:/);
+  assert.match(style, /#primary-nav a\[aria-current\] \{[^{}]*background: var\(--success-tint\)/);
+  assert.match(textLink, /text-decoration:\s*underline/);
+  assert.doesNotMatch(textLink, /\b(?:border|background(?:-color)?):/);
+});
