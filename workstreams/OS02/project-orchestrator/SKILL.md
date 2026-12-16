@@ -1,6 +1,6 @@
 ---
 name: project-orchestrator
-description: Run Orbit project work from a Codex conversation. Use for multi-part coding requests and parallel sessions or when a user hands you an Orbit ZIP or checkout, asks to adopt a workspace or plan a task, or wants to resume, monitor, verify, or recover an Orbit workflow.
+description: Run Orbit project work from a Codex conversation. Use for multi-part coding requests, parallel sessions, long work planned in milestones, backlog, start, pause, resume, steer and status requests, or when a user hands you an Orbit ZIP or checkout, asks to adopt a workspace or plan a task, or wants to resume, monitor, verify, or recover an Orbit workflow.
 ---
 
 # Orbit project orchestration
@@ -31,6 +31,18 @@ Queue and steer without blocking this chat:
 - `team --steer TASK` takes exactly `{"brief":"replacement text"}` on stdin. Check the task state first. `replaced_queued` means the not-yet-dispatched brief was replaced in place. `followup_queued` means the worker was already dispatched and is unchanged, and a new follow-up task was queued. Neither delivers text to a running worker. If the consumer is idle, run `team --queue-resume` explicitly so the follow-up starts.
 - Distinguish **queued** (accepted, not started) from **delivered** (the worker actually received it). Report only what `--queue-status` and `monitor` show. Never invent sessions or IDs.
 - Watch returns in the background only with `team --watch SESSION ... --results`, so this chat is not blocked. Triage results as they arrive.
+
+## Backlog and milestones
+
+Recognize natural requests: plan long work in milestones, add to the backlog, start ready work automatically, report status or review, pause or resume, steer, or link to Tasks or the board. No dashboard is required. Stay in chat and keep delegating, even small tasks. Use the installed launcher with `--root PROJECT backlog ...`.
+
+- `backlog plan` reads stdin JSON `{"tasks":[{"id":"...","title":"...","brief":"...","role":"build","scopes":["..."],"dependencies":[],"milestone":"...","acceptance":"..."}]}`. Give each task a self-contained brief, scopes, dependencies, a milestone and an acceptance check. Planning only stages work. It starts nothing.
+- Plan up to 64 tasks per batch and 500 tasks total per backlog. Put prerequisites in the same or an earlier batch.
+- Use `backlog status` to inspect progress and `backlog start` to explicitly queue the backlog under existing authorization. Add `--milestone M1` to either command to select one milestone. Check `waiting_outside_selection`, conflicts and deferred tasks. Other work already in the queue can still run. If workers are disabled, offer setup and wait for authorization.
+- `backlog pause` and `backlog resume` control new dispatch across the whole project queue, including other milestones. Pause leaves dispatched sessions intact. Starting while paused preserves the hold. Steer queued work with `team --steer TASK`.
+- A finished worker turn returns a candidate for review. Check the task and owner in `monitor`. Reuse its active `claim` or, for a ready unassigned task, take the claim from `assign TASK AGENT` with an eligible registered agent. Assignment alone starts nothing. Route integration and checks to authorized workers.
+- Have the worker record the checked workspace file with `evidence TASK RELATIVE_PATH --claim CLAIM`. Review the evidence against acceptance criteria before `complete TASK --claim CLAIM`. Confirm completed status in `monitor` before reporting verified completion. An active queue can then dispatch eligible dependents.
+- For a board link, use the dashboard URL verified for this workspace, preserve its project selection and replace the fragment with `#tasks/board`. Check the project ID and expected cards before sharing. Use `link task TASK` for a single item.
 
 The agent harness for real checkout tasks is not authorized by a team subscription `--auto` or `--start-now` grant. Use it only with its own explicit approval. Do not reuse subscription authorization for it.
 

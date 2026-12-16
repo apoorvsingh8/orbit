@@ -29,7 +29,8 @@ const pages = {
 };
 const labels = {
   completed: "Completed", stale: "Stale heartbeat", assigned: "Assigned",
-  ready: "Ready", blocked: "Waiting", pending: "Pending"
+  ready: "Ready", blocked: "Waiting", pending: "Pending", queued: "Queued", review: "Review",
+  failed: "Failed", dispatching: "Dispatching", dispatched: "Dispatched"
 };
 const serviceLabels = { not_started: "Not started", current: "Current", stale: "Stale", stopped: "Stopped" };
 const byId = (id) => document.getElementById(id);
@@ -70,9 +71,9 @@ function action(label, handler) {
 
 const badgeTones = {
   success: new Set(["active", "approved", "available", "completed", "connected", "current", "healthy", "live", "passed", "ready", "verified"]),
-  warning: new Set(["awaiting_review", "blocked", "clarifying", "held", "needs_input", "open", "paused", "pending", "stale", "uncertain"]),
+  warning: new Set(["awaiting_review", "blocked", "clarifying", "held", "needs_input", "open", "paused", "pending", "review", "stale", "uncertain"]),
   danger: new Set(["denied", "error", "failed", "rejected", "revoked"]),
-  info: new Set(["assigned", "recorded", "running", "starting"])
+  info: new Set(["assigned", "dispatched", "dispatching", "queued", "recorded", "running", "starting"])
 };
 
 function badge(key, label = labels[key] || text(key)) {
@@ -253,10 +254,7 @@ function renderMetrics(tasks, streams) {
 
 function filteredTasks(tasks, search, filter) {
   return tasks.filter((task) => {
-    const matchesQuery = [task.id, task.title, task.agent].some(
-      (value) => text(value, "").toLowerCase().includes(search)
-    );
-    return matchesQuery && (filter === "all" || taskStatus(task) === filter || task.status === filter);
+    return taskBoardMatches(task, search, filter);
   });
 }
 
@@ -540,7 +538,11 @@ function paintDetail() {
   }
   if (detail.kind === "task") {
     addFields(body, [["Task ID", item.id], ["Status", labels[taskStatus(item)] || taskStatus(item)],
-      ["Agent", item.agent], ["Heartbeat", at(item.heartbeat_at)]]);
+      ["Agent", item.agent], ["Heartbeat", at(item.heartbeat_at)],
+      ["Board column", taskBoardColumns.find((column) => column.id === taskBoardState(item).column)?.title],
+      ["Queue", item.queue_state ? `${displayState(item.queue_state)}${item.queue_paused === true ? " · paused" : ""}` : null],
+      ["Milestone", item.milestone], ["Role", item.role], ["Worker session", item.queue_session]]);
+    if (item.acceptance) body.append(element("h3", "Acceptance"), element("p", String(item.acceptance)));
     addList(body, "Dependencies", list(item.dependencies).map((id) => {
       const dependency = tasks.find((task) => task.id === id);
       if (!dependency) return element("span", `${id} · No task record`);
@@ -620,8 +622,15 @@ function openDetail(kind, id, trigger) {
 }
 
 function route() {
-  const [page, filter] = location.hash.slice(1).split("/");
+  const [page, second, third] = location.hash.slice(1).split("/");
+  // #tasks/board and #tasks/board/review name a view, then an optional status filter.
+  const filter = page === "tasks" && typeof taskViews !== "undefined" && taskViews.includes(second) ? third : second;
   return [Object.hasOwn(pages, page) ? page : page ? "overview" : "workspace", Object.hasOwn(labels, filter) ? filter : "all"];
+}
+
+function taskRouteView() {
+  const [page, view] = location.hash.slice(1).split("/");
+  return page === "tasks" && taskViews.includes(view) ? view : "";
 }
 
 function consoleRoutePart(index) {
@@ -639,6 +648,7 @@ function missionRouteId() {
 
 function render() {
   const [page] = route();
+  if (page === "tasks" && taskRouteView()) consoleTaskView = taskRouteView();
   const emptyProject = snapshot && [snapshot.tasks, snapshot.missions, snapshot.queue, snapshot.releases]
     .every((rows) => list(rows).length === 0) && list(automationPlans()).length === 0;
   const starter = page === "overview" && emptyProject;
@@ -652,8 +662,9 @@ function render() {
   intro.hidden = !description;
   intro.textContent = description || "";
   byId("metrics").hidden = page !== "overview" || !snapshot || Boolean(starter);
-  byId("task-panel").hidden = !["overview", "tasks"].includes(page) || !snapshot || Boolean(starter)
-    || (page === "tasks" && consoleTaskView !== "list");
+  byId("task-panel").hidden = !["overview", "tasks"].includes(page) || !snapshot || Boolean(starter);
+  // Board and dependency views reuse the search and status filter but draw their own cards.
+  byId("task-list").hidden = page === "tasks" && consoleTaskView !== "list";
   const secondary = byId("secondary");
   secondary.replaceChildren();
   const health = byId("workspace-health");
@@ -848,8 +859,20 @@ function scheduleObservationExpiry() {
   }, Math.min(delay, 2147483647));
 }
 
-byId("search").addEventListener("input", renderTasks);
-byId("status-filter").addEventListener("change", renderTasks);
+function onTaskFilter() {
+  renderTasks();
+  const [page] = route();
+  if (page === "tasks" && consoleTaskView !== "list") renderCommandCenter(page);
+}
+byId("search").addEventListener("input", onTaskFilter);
+byId("status-filter").addEventListener("change", () => {
+  // Keep the filter in the address so a filtered board can be shared.
+  const [page] = route();
+  const view = taskRouteView() || (page === "tasks" ? consoleTaskView : "");
+  const filter = byId("status-filter").value;
+  if (page === "tasks" && view !== "list") history.replaceState(null, "", `#tasks/${view}${filter === "all" ? "" : `/${filter}`}`);
+  onTaskFilter();
+});
 byId("retry-dashboard").addEventListener("click", () => refresh({interactive: true}));
 byId("refresh").addEventListener("click", () => {
   if (pending) return;

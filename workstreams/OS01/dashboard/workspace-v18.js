@@ -344,8 +344,16 @@ const workspaceAutoPrompt = "Use this project's installed Orbit. Draft a workflo
 function workspaceTaskGroup(task, byId, run) {
   const status = task.status;
   if (status === "completed" || status === "done") return "done";
+  // Worker queue state is more specific than the ledger: a finished run is awaiting review,
+  // a failed run needs a person, and a paused queue is never "running" or merely "ready".
+  const queue = task.queue_state;
+  if (queue === "completed") return "review";
+  if (queue === "failed") return "needs";
   if (status === "paused" || run?.status === "paused") return "paused";
+  if (task.queue_paused === true && (queue === "queued" || queue === "dispatching")) return "paused";
+  if (queue === "dispatching" || queue === "dispatched") return "dispatched";
   if (workspaceRunning.has(status)) return "running";
+  if (queue === "queued") return "queued";
   if (["blocked", "needs_input", "awaiting_input", "awaiting_review"].includes(status)) return "needs";
   if (run && ["clarifying", "held", "uncertain", "awaiting_review"].includes(run.status)) return "needs";
   const deps = list(task.dependencies);
@@ -556,14 +564,21 @@ function renderWorkspaceOverview(state, overview, {name, tasks, sessions, sessio
 
   // 2. What is running and who.
   const workers = [...model.running.map((task) => ({task, assigned: false})), ...model.assigned.map((task) => ({task, assigned: true}))];
+  // Queued and dispatched work is never shown as running: it is waiting or handed off, not confirmed.
+  const queuedWork = [
+    ...model.dispatched.map((task) => ({task, note: task.queue_paused === true ? "Dispatched · queue paused" : "Dispatched · not confirmed running",
+      tone: {key: task.queue_paused === true ? "paused" : "dispatched", label: task.queue_paused === true ? "Paused" : "Dispatched"}})),
+    ...model.queued.map((task) => ({task, note: "Queued · not started", tone: {key: "queued", label: "Queued"}}))
+  ];
   const liveSessions = sessionRows.filter((row) => workspaceRunning.has(row.status) && row.status !== "assigned" && typeof row.id === "string");
   if (!needCount) {
     overview.append(element("p", workspaceClearMessage(model, {sessionsKnown: Boolean(sessions) && sessions.available !== false,
       liveSessions: liveSessions.length, queued: Boolean(queueView)}), "project-clear"));
   }
-  if (active || workers.length || liveSessions.length || queueView) {
+  if (active || workers.length || queuedWork.length || liveSessions.length || queueView) {
     const running = block(workers.some((item) => !item.assigned) || liveSessions.length ? "Running now" : "In progress");
     if (active) running.append(goal);
+    for (const {task, note, tone} of queuedWork) running.append(taskRow(task, task.queue_session ? `${note} · ${task.queue_session}` : note, tone));
     for (const {task, assigned} of workers) {
       const who = task.agent ? `${assigned ? "Assigned to" : "Worker"} ${task.agent}` : "No worker named";
       running.append(taskRow(task, assigned ? `${who} · not confirmed running${task.stale ? " · stale" : ""}` : who,
@@ -583,6 +598,15 @@ function renderWorkspaceOverview(state, overview, {name, tasks, sessions, sessio
       running.append(queue);
     }
     overview.append(running);
+  }
+
+  if (model.review.length) {
+    const section = block("Review");
+    for (const task of model.review.slice(0, 3)) {
+      section.append(taskRow(task, "Worker finished. No completed ledger entry yet.", {key: "review", label: "Review"}));
+    }
+    if (model.review.length > 3) section.append(element("p", `${model.review.length - 3} more in review. Open the task board for all.`, "subtle"));
+    overview.append(section);
   }
 
   // 3. What is next and why anything is waiting.
@@ -646,7 +670,8 @@ function renderWorkspaceOverview(state, overview, {name, tasks, sessions, sessio
   }
 
   const links = element("div", null, "workspace-actions project-links");
-  links.append(pageLink("Tasks · " + tasks.length, "#tasks", "secondary-link"),
+  links.append(pageLink("Task board · " + tasks.length, "#tasks/board", "secondary-link"),
+    pageLink("Task list", "#tasks", "secondary-link"),
     pageLink(sessions?.available === false || !sessions ? "Sessions" : "Sessions · " + sessionRows.length, "#sessions", "secondary-link"),
     pageLink("Projects · " + (1 + projectDirectory.filter((p) => p.id !== hostProject).length), "#projects", "secondary-link"),
     pageLink("New workflow", "#orchestrator/new", "secondary-link"));
@@ -656,7 +681,8 @@ function renderWorkspaceOverview(state, overview, {name, tasks, sessions, sessio
 // Pure grouping of the task pool into the five owner questions. "assigned" is never "running".
 function workspaceOverviewModel(pool, run) {
   const index = new Map(pool.map((task) => [task.id, task]));
-  const model = {total: pool.length, needs: [], running: [], assigned: [], ready: [], waiting: [], paused: [], done: []};
+  const model = {total: pool.length, needs: [], running: [], assigned: [], ready: [], waiting: [], paused: [], done: [],
+    queued: [], dispatched: [], review: []};
   const finished = (id) => ["completed", "done"].includes(index.get(id)?.status);
   const name = (id) => index.get(id)?.title || id;
   for (const task of pool) {
@@ -681,7 +707,8 @@ function workspaceOverviewModel(pool, run) {
 
 // Only claims a task is ready with no worker when nothing is known to be running or queued.
 function workspaceClearMessage(model, {sessionsKnown, liveSessions, queued}) {
-  const idle = sessionsKnown && !liveSessions && !queued && !model.running.length && !model.assigned.length;
+  const idle = sessionsKnown && !liveSessions && !queued && !model.running.length && !model.assigned.length
+    && !model.queued.length && !model.dispatched.length && !model.review.length;
   if (idle && model.ready.length) {
     return `No worker is running. ${model.ready.length === 1 ? "One task is" : `${model.ready.length} tasks are`} ready.`;
   }

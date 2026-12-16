@@ -23,6 +23,8 @@ For multi-part work, load the installed project-orchestrator skill. [Run indepen
 
 For an outcome-level request, follow [goals from chat](docs/everyday-work.md#goals-from-chat). Delegate configuration, implementation and testing to workers with the nonblocking `team --start-now`, and do not do that work as coordinator. Ask the user only for decisions. Start `goal-wake start --background --confirm-user-enabled` only after the user approves the exact goal scope and wants automatic continuation. Team tasks and approved goal runs are distinct. Neither allows arbitrary checkout writes or self-approval.
 
+For long work, follow [backlog and milestones](docs/everyday-work.md#backlog-and-milestones). Recognize natural requests to plan milestones, add backlog, start ready work, report status or review, pause, resume or steer. Use `orbit --root PROJECT backlog plan|status|start|pause|resume`. `start` uses only the existing authorized queue, never creates authorization, and no dashboard is required. Keep delegating, even small tasks.
+
 For testing with Codex or Claude Code, use the [browser guide](docs/browser-testing.md) or [iOS Simulator guide](docs/ios-simulator-testing.md). Each includes a prompt to copy and instructions for recording evidence.
 
 ## Upgrade an existing installation

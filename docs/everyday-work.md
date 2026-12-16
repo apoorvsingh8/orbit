@@ -68,6 +68,28 @@ To start without blocking the chat, send the same tasks JSON to `orbit team --st
 
 If interrupted, read `orbit monitor` and reconnect in the background using `orbit team --watch SESSION_ID OTHER_ID --results`. Check any blocked, stale or uncertain turn before attempting recovery. A finished turn can leave its runtime idle. **Result ready** means a candidate is available for review. Workers integrate authorized changes, test and record evidence. The coordinating agent triages the return and accepts that evidence. Preview the next batch after completing prerequisites. Existing session IDs stay attached to their tasks. Use approved session follow-ups for revisions.
 
+## Backlog and milestones
+
+For long work, ask in plain words: “plan this in milestones”, “add these to the backlog”, “start the ready work”, “what's the status and what needs review?”, “pause”, “resume” or “change the brief for [task]”. No dashboard is required. The chat keeps delegating, even small tasks, and stays free for you.
+
+```sh
+printf '%s\n' '{"tasks":[{"id":"api","title":"Add API","brief":"Implement ...","role":"build","scopes":["src/api"],"dependencies":[],"milestone":"M1","acceptance":"tests pass"}]}' \
+  | python3 "$orbit_cli" --root "$workspace" backlog plan
+python3 "$orbit_cli" --root "$workspace" backlog status
+python3 "$orbit_cli" --root "$workspace" backlog start
+python3 "$orbit_cli" --root "$workspace" backlog pause
+python3 "$orbit_cli" --root "$workspace" backlog resume
+```
+
+Run each command separately with the installed launcher and `--root PROJECT`. Planning saves tasks without starting workers.
+
+- Plan up to 64 tasks per batch and 500 tasks total per backlog. Put prerequisites in the same or an earlier batch.
+- Use `backlog status` to inspect progress and `backlog start` to explicitly queue the backlog under existing authorization. Add `--milestone M1` to either command to select one milestone. Check `waiting_outside_selection`, conflicts and deferred tasks. Other work already in the queue can still run. If workers are disabled, offer setup and wait for authorization.
+- `backlog pause` and `backlog resume` control new dispatch across the whole project queue, including other milestones. Pause leaves dispatched sessions intact. Starting while paused preserves the hold. Steer queued work with `team --steer TASK`.
+- A finished worker turn returns a candidate for review. Check the task and owner in `monitor`. Reuse its active `claim` or, for a ready unassigned task, take the claim from `assign TASK AGENT` with an eligible registered agent. Assignment alone starts nothing. Route integration and checks to authorized workers.
+- Have the worker record the checked workspace file with `evidence TASK RELATIVE_PATH --claim CLAIM`. Review the evidence against acceptance criteria before `complete TASK --claim CLAIM`. Confirm completed status in `monitor` before reporting verified completion. An active queue can then dispatch eligible dependents.
+- For a board link, use the dashboard URL verified for this workspace, preserve its project selection and replace the fragment with `#tasks/board`. Check the project ID and expected cards before sharing. Use `link task TASK` for a single item.
+
 ## Goals from chat
 
 Tell your agent the outcome you want, for example “add input validation to the signup form and prove it with tests.” The agent reads status, tracks the chat and records scope and approvals, and routes all work, including configuration, to workers. It asks you only for what it cannot infer. That is usually the outcome, the file scope, exact models and limits, and your approvals.

@@ -20,6 +20,7 @@
   <script src="./conversation-v17.js" defer></script>
   <script src="./review-v17.js" defer></script>
   <script src="./catalog-v17.js" defer></script>
+  <script src="./board-v20.js" defer></script>
   <script src="./workspace-v18.js" defer></script>
   <script src="./subscriptions-v18.js" defer></script>
   <script src="./navigation.js" defer></script>
@@ -129,12 +130,13 @@
         <header class="panel-heading">
           <div><h2 id="task-title">Tasks</h2><p id="task-count" aria-live="polite"></p></div>
           <div class="filters">
-            <label>Search tasks<input id="search" type="search" placeholder="Title, ID, or agent"></label>
+            <label>Search tasks<input id="search" type="search" placeholder="Title, ID, agent, milestone, or role"></label>
             <label>Status<select id="status-filter">
               <option value="all">All statuses</option><option value="ready">Ready</option>
               <option value="assigned">Assigned</option><option value="stale">Stale heartbeat</option>
               <option value="blocked">Waiting on dependencies</option><option value="completed">Completed</option>
-              <option value="pending">Pending</option>
+              <option value="pending">Pending</option><option value="queued">Queued</option>
+              <option value="review">Review</option>
             </select></label>
           </div>
         </header>

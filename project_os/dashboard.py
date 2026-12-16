@@ -122,14 +122,63 @@ def queue_status(root):
         return {"state": "unavailable"}
 
 
-def task_snapshots(state, report):
-    """Monitor rows plus display fields; completed_at comes only from each completed task's own state."""
+QUEUE_STATES = ("queued", "dispatching", "dispatched", "completed", "failed")
+
+
+def _safe_text(value, limit=200):
+    if isinstance(value, str) and 0 < len(value.strip()) <= limit and all(c.isprintable() or c in "\n\r\t" for c in value):
+        return value.strip()
+    return None
+
+
+def _queue_index(root):
+    """Read-only task id -> (state, session) map plus paused flag for this project only; never raises."""
+    try:
+        path = Store(root).directory / "team-queue" / "queue.json"
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > 5_000_000:
+            return {}, False
+        queue = json.loads(path.read_text(encoding="utf-8"))
+        index = {}
+        for item in queue["items"][:500]:
+            if (isinstance(item, dict) and isinstance(item.get("id"), str) and SAFE_REF.fullmatch(item["id"])
+                    and item.get("state") in QUEUE_STATES):
+                session = item.get("session")
+                index[item["id"]] = (item["state"], session if isinstance(session, str)
+                                     and SAFE_REF.fullmatch(session) else None)
+        return index, bool(queue.get("paused"))
+    except Exception:
+        return {}, False
+
+
+def task_snapshots(state, report, root=None):
+    """Monitor rows plus display fields; completed_at comes only from each completed task's own state.
+
+    Optional milestone/role/acceptance come from the ledger task; queue_* fields from this project's
+    team queue. Missing or malformed values are omitted. Briefs and notes are never exposed."""
+    index, paused = _queue_index(root) if root is not None else ({}, False)
     rows = []
     for row in report["tasks"]:
         task = state["tasks"][row["id"]]
         item = {**row, **{key: task[key] for key in ("title", "dependencies", "evidence")}}
         if task["status"] == "completed" and task.get("completed_at"):
             item["completed_at"] = task["completed_at"]
+        if milestone := _safe_text(task.get("milestone"), 120):
+            item["milestone"] = milestone
+        role = task.get("role")
+        if isinstance(role, str) and SAFE_REF.fullmatch(role):
+            item["role"] = role
+        acceptance = task.get("acceptance")
+        if isinstance(acceptance, list):
+            checks = [text for text in (_safe_text(entry) for entry in acceptance[:10]) if text]
+            if checks:
+                item["acceptance"] = checks
+        elif check := _safe_text(acceptance, 4000):
+            item["acceptance"] = check
+        queued = index.get(row["id"])
+        if queued:
+            item["queue_state"], item["queue_paused"] = queued[0], paused
+            if queued[1]:
+                item["queue_session"] = queued[1]
         rows.append(item)
     return rows
 
@@ -154,7 +203,7 @@ def status(root, *, federation=True):
                    activity_updated_at=activity.get("updated_at"),
                    activity_freshness=activity.get("state", "unobserved"))
     report = monitor(state, observed, 900)
-    tasks = task_snapshots(state, report)
+    tasks = task_snapshots(state, report, root)
     return {"schema_version": 1, "observed_at": observed, "project": state["project"],
             "tasks": tasks, "agents": list(state.get("agents", {}).values()),
             "releases": list(state["releases"].values()), "workstreams": rows,

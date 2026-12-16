@@ -164,6 +164,13 @@ def parser():
     reconcile.add_argument("id")
     reconcile.add_argument("--outcome", choices=("stopped", "completed"), required=True)
     reconcile.add_argument("--evidence", required=True)
+    backlog = command.add_parser("backlog", help="Plan, start, pause and resume a long task backlog"
+                                 ).add_subparsers(dest="action", required=True)
+    backlog.add_parser("plan", help='Read {"tasks": [...]} (up to 64 per batch) on stdin')
+    for name in ("status", "start"):
+        backlog.add_parser(name).add_argument("--milestone", help="Limit to one milestone")
+    backlog.add_parser("pause")
+    backlog.add_parser("resume")
     command.add_parser("observe-threads", help="Read Codex list/wait tool payload from stdin")
 
     release = command.add_parser("release")
@@ -294,6 +301,10 @@ def run(args):
             from .goal_runner import start_background
             return start_background(args.root, args)
         from .goal_wake import manage
+        return manage(args.root, args)
+    if args.command == "backlog":
+        args.milestone = getattr(args, "milestone", None)
+        from .backlog import manage
         return manage(args.root, args)
     if args.command == "queue":
         from .service import manage

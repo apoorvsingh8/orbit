@@ -256,6 +256,34 @@ code { font-size: 12px; overflow-wrap: anywhere; }
   gap: 12px;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
 }
+.board-wrap { display: grid; gap: 8px; min-width: 0; }
+.task-kanban {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+  grid-template-columns: repeat(5, minmax(210px, 1fr));
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+.board-column { display: grid; gap: 8px; min-width: 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; }
+.board-column h2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; font-size: 0.95rem; }
+.board-count { padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.8rem; font-weight: 600; }
+.board-card { display: grid; gap: 4px; min-width: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); overflow-wrap: anywhere; }
+.board-card p { margin: 0; font-size: 0.85rem; }
+.board-card-head { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 4px 8px; }
+.board-card-head h3 { margin: 0; font-size: 0.95rem; flex: 1 1 120px; min-width: 0; }
+.board-meta { display: flex; flex-wrap: wrap; gap: 4px; }
+.board-chip { padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; font-size: 0.78rem; }
+.board-acceptance summary { cursor: pointer; font-size: 0.85rem; }
+.board-actions { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.board-card-paused, .board-card-dispatching, .board-card-queued { border-style: dashed; }
+@media (max-width: 1100px) {
+  .task-kanban { grid-template-columns: repeat(5, minmax(220px, 78vw)); scroll-snap-type: x proximity; }
+  .board-column { scroll-snap-align: start; }
+}
+@media (max-width: 640px) {
+  .task-kanban { grid-template-columns: 1fr; overflow-x: visible; }
+}
 .console-status:has(p:empty):not(:has(button)) { display: none; }
 .console-status .notice { margin-bottom: 6px; }
 .goal-form, .console-form { display: grid; gap: 12px; }

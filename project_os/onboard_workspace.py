@@ -150,6 +150,15 @@ For multi-part requests use the project-orchestrator skill before assigning task
 `monitor` for independent tasks, launch approved work with `team` and follow the session IDs
 in the dashboard under Sessions. Keep the coordinator in the original conversation.
 
+Use the installed launcher with `--root PROJECT`. Stage up to 64 tasks per `backlog plan` batch
+and 500 total. Use `backlog status` to inspect and `backlog start` to queue authorized work.
+Both accept `--milestone M1`. `backlog pause` and `backlog resume` affect the whole project queue.
+Treat worker returns as candidates. Get the active claim from `monitor` or from `assign TASK AGENT`
+for ready unassigned work. Have authorized workers integrate, test and record
+`evidence TASK RELATIVE_PATH --claim CLAIM`. Accept evidence before `complete TASK --claim CLAIM`.
+Verify completion with `monitor`. For Kanban, replace the verified workspace dashboard URL's
+fragment with `#tasks/board` and check the project ID and cards before sharing.
+
 Plan settings do not grant account access, choose a model, approve work, or enable execution.
 Confirm the exact provider, model, scope, and approval through the normal Orbit workflow
 before starting a worker. Use monitor mode when no worker route has been agreed.

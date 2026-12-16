@@ -301,6 +301,9 @@ function consoleTaskControls() {
     button.setAttribute("aria-pressed", String(consoleTaskView === id));
     button.addEventListener("click", () => {
       consoleTaskView = id;
+      // Rewrite the address without a navigation so the view is linkable and search text survives.
+      const filter = byId("status-filter").value;
+      history.replaceState(null, "", `#tasks/${id}${filter === "all" ? "" : `/${filter}`}`);
       render();
       byId("command-center").querySelector(`button[aria-pressed="true"]`)?.focus();
     });
@@ -323,19 +326,7 @@ function consoleTaskCard(task) {
 }
 
 function consoleTaskBoard(tasks) {
-  const board = element("div", null, "task-board");
-  const groups = [
-    ["Waiting", (task) => !["ready", "assigned", "stale", "completed"].includes(taskStatus(task))],
-    ["Ready", (task) => taskStatus(task) === "ready"],
-    ["In progress", (task) => ["assigned", "stale"].includes(taskStatus(task))],
-    ["Completed", (task) => taskStatus(task) === "completed"]
-  ];
-  for (const [title, filter] of groups) {
-    const lane = consoleCard(title);
-    lane.append(consoleRows(tasks.filter(filter), "No tasks", consoleTaskCard));
-    board.append(lane);
-  }
-  return board;
+  return taskBoardView(tasks, byId("search").value.trim().toLowerCase(), byId("status-filter").value);
 }
 
 function consoleTaskGraph(tasks) {
@@ -445,7 +436,7 @@ function renderCommandCenter(page) {
     state.retry?.request_id, state.hold?.request_id, state.revision, page === "knowledge" ? state.evidenceVersion : null,
     ...list(sourceKeys[page]).map((key) => snapshot?.[key]),
     ...list(viewKeys[page]).map((key) => consoleSection(state, key)),
-    page === "tasks" ? consoleTaskView : null,
+    page === "tasks" ? [consoleTaskView, byId("search").value, byId("status-filter").value] : null,
     page === "projects" ? [hostProject, projectDirectory] : null,
     page === "capabilities" ? onboarding.record?.routes : null,
     page === "settings" ? Date.parse(monitorConfig(state)?.expires) > Date.now() : null,
