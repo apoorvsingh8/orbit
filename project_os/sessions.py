@@ -255,13 +255,30 @@ def _launch(root, identity):
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def _adopt(root, payload):
+def track_chat(root, provider, reference):
+    """Register a host pointer once. A pointer cannot run a turn or prove a task completed."""
+    require(provider in ("codex", "claude"), "Choose codex or claude")
+    identifier(reference)
+    key = "chat-" + provider + "-" + sha256(reference.encode()).hexdigest()[:16]
+    return _adopt(root, {"id": key, "provider": provider + "-subscription", "reference": reference},
+                  reuse=True)
+
+
+def _adopt(root, payload, *, reuse=False):
     _keys(payload, {"id", "provider", "reference"})
     reference = payload["reference"]
     identifier(reference)
     require(isinstance(payload["provider"], str) and payload["provider"] in SUBSCRIPTION_PROVIDERS, "Unsupported session reference provider")
     path = _path(root, payload["id"])
     with _lock(root):
+        if reuse:
+            for folder in path.parent.iterdir():
+                if folder.is_symlink() or not folder.is_dir():
+                    continue
+                existing = _load(folder, required=False)
+                if (existing and existing["source"] == "adopted" and existing["provider"] == payload["provider"]
+                        and existing["reference"] == reference):
+                    return _public(existing)
         require(not path.exists(), "Session ID is already in use")
         path.mkdir(mode=0o700)
         row = {"schema_version": 1, "id": payload["id"], "provider": payload["provider"], "source": "adopted",
@@ -306,7 +323,14 @@ def handle(root, action, payload):
         rows = [row for path in sorted(parent.iterdir()) if path.is_dir() and not path.is_symlink()
                 and (row := _load(path, required=False))] if parent.exists() else []
         observations = _observations(root) if any(row["source"] == "adopted" for row in rows) else None
-        return {"items": [_public(row, observations) for row in rows]}
+        items = [_public(row, observations) for row in rows]
+        if any(item["managed"] and item["id"].startswith("team-") for item in items):
+            from .team import session_id
+            by_session = {session_id(key): key for key in Store(root).replay()[1]["tasks"]}
+            for item in items:
+                if item["managed"] and item["worker"] == item["id"] and item["id"] in by_session:
+                    item["task_id"] = by_session[item["id"]]
+        return {"items": items}
     if action == "sessions.adopt":
         return _adopt(root, payload)
     if action == "sessions.preview":

@@ -38,6 +38,8 @@ def role_for(task, brief):
 def arguments(commands):
     parser = commands.add_parser("team", help="Preview or run independent tasks as native worker sessions")
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--track", nargs="?", const="current", metavar="PROVIDER=ID",
+                       help="Record the coordinating chat reference without messages")
     group.add_argument("--auto", action="store_true", help="Schedule and follow work authorized during setup")
     group.add_argument("--status", action="store_true", help="Show workspace permission and worker progress")
     group.add_argument("--disable", action="store_true", help="Revoke future automatic batches")
@@ -250,6 +252,15 @@ def run(args):
     require(not args.follow or args.approve, "Use --follow with --approve")
     require(not args.results or args.watch or args.follow or args.auto, "Use --results with --watch or --follow")
     require(not args.claude_credits_off or args.initialize, "Use --claude-credits-off with --initialize")
+    if args.track is not None:
+        if args.track == "current":
+            hosts = [(provider, os.environ[key]) for provider, key in
+                     (("codex", "CODEX_THREAD_ID"), ("claude", "CLAUDE_CODE_SESSION_ID")) if os.getenv(key)]
+            require(len(hosts) == 1, "Supply one verified --track codex=ID or --track claude=ID")
+            provider, reference = hosts[0]
+        else:
+            provider, _, reference = args.track.partition("=")
+        return sessions.track_chat(args.root, provider, reference)
     require(sys.platform == "darwin", "Native team sessions require macOS")
     if args.disable:
         return team_policy.disable(args.root)

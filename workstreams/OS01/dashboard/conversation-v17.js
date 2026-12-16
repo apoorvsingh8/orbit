@@ -566,7 +566,26 @@ function renderV17Sessions(state, page) {
         consoleRecord(row.id, [v17Label(row.provider), row.worker].filter(Boolean).join(" · "), v17Label(row.status))));
     return [card];
   }
-  if (!sessions.available) return [consoleCard("Sessions unavailable")];
+  const work = consoleCard("Project work");
+  const tasks = list(snapshot?.tasks);
+  const byTask = new Map(sessions.items.filter(row => row.task_id).map(row => [row.task_id, row]));
+  const taskRows = consoleRows(tasks, "No tasks recorded yet.", task => {
+    const row = element("div", null, "console-record");
+    const worker = byTask.get(task.id);
+    row.append(taskButton(task), badge(taskStatus(task)));
+    if (worker) row.append(pageLink("View worker", "#sessions/" + encodeURIComponent(worker.id), "secondary-link"));
+    else if (task.agent) row.append(element("span", task.agent, "subtle"));
+    const evidence = list(task.evidence).length;
+    if (evidence) row.append(badge("current", evidence + (evidence === 1 ? " artifact" : " artifacts")));
+    return row;
+  });
+  work.append(taskRows);
+  for (const run of runs) {
+    const row = consoleRecord(run.title || run.id, "Workflow", v17Label(run.status));
+    row.append(pageLink("View workflow", "#orchestrator/" + encodeURIComponent(run.id), "secondary-link"));
+    work.append(row);
+  }
+  if (!sessions.available) return [consoleCard("Sessions unavailable"), work];
 
   const card = consoleCard("Project sessions");
   const target = consoleRoutePart(1);
@@ -582,7 +601,8 @@ function renderV17Sessions(state, page) {
   ])));
   const draft = consoleCard("Start a managed session", "Review the turn, then obtain a grant.");
   draft.append(disclosed("Preview a new session", renderV17SessionForm(state, "start")));
-  return [card, draft, ...renderV17SessionPreview(state), renderV17Timeline(state)];
+  return [card, ...(!target && (tasks.length || runs.length) ? [work] : []), draft,
+    ...renderV17SessionPreview(state), renderV17Timeline(state)];
 }
 
 function renderV17SessionRow(state, row) {
@@ -590,8 +610,11 @@ function renderV17SessionRow(state, row) {
   const header = element("div", null, "work-detail-heading");
   const latest = list(row.turns).at(-1);
   const team = row.managed && row.worker === row.id && /^team-.+-[a-f0-9]{10}$/.test(row.id);
-  const title = team ? row.id.slice(5, -11) : row.id;
+  const task = row.task_id && list(snapshot?.tasks).find(item => item.id === row.task_id);
+  const title = task?.title || (team ? row.id.slice(5, -11) : row.id);
   header.append(element("h2", title), badge(row.status, v17Label(row.status) || "Unknown"));
+  if (!row.managed) header.append(badge("current", "Chat reference"));
+  if (task) header.append(action("Task details", button => openDetail("task", task.id, button)), badge(taskStatus(task)));
   const role = team && row.turns?.[0]?.id?.match(/^role-([a-z]+)$/);
   if (role) header.append(badge("current", v17Label(role[1])));
   if (latest) header.append(badge(latest.status,

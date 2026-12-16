@@ -416,7 +416,7 @@ function renderCommandCenter(page) {
   node.dataset.scope = state.scope;
   const tasks = list(snapshot?.tasks);
   const sourceKeys = {
-    overview: ["tasks", "releases"], tasks: ["tasks"], agents: ["agents", "tasks", "workstreams"],
+    sessions: ["tasks"], overview: ["tasks", "releases"], tasks: ["tasks"], agents: ["agents", "tasks", "workstreams"],
     inbox: ["tasks", "workstreams", "queue"], deliverables: ["tasks", "releases"], settings: ["notifications"],
     knowledge: ["agents", "workstreams", "missions"]
   };

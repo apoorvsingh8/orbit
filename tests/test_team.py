@@ -96,6 +96,7 @@ class TeamTests(unittest.TestCase):
             worker.join(3)
         self.assertTrue(result["completed"])
         self.assertEqual(len(result["candidates"]), 2)
+        self.assertEqual({r["task_id"] for r in sessions.handle(self.root, "sessions.list", {})["items"]}, {"a", "b"})
         self.assertEqual(len(team.activity(self.root, self.store.replay()[1])), 2)
         self.assertFalse(self.preview()["jobs"])
         self.assertNotIn("candidates", team.watch(self.root, batch["sessions"]))
@@ -129,3 +130,16 @@ class TeamTests(unittest.TestCase):
             team_policy.disable(self.root)
             plan_settings.save(self.root, plans=list(routes))
             self.assertFalse(team_policy.status(self.root)["enabled"])
+
+    def test_chat_references_are_scoped_and_idempotent(self):
+        import json
+        ref = "synthetic-host-ref"
+        first = sessions.track_chat(self.root, "codex", ref)
+        self.assertEqual(first["id"], sessions.track_chat(self.root, "codex", ref)["id"])
+        self.assertNotEqual(first["id"], sessions.track_chat(self.root, "claude", ref)["id"])
+        result = sessions.handle(self.root, "sessions.list", {})
+        self.assertEqual(len(result["items"]), 2)
+        self.assertNotIn(ref, json.dumps(result))
+        self.assertFalse(any(item["managed"] for item in result["items"]))
+        with self.assertRaises(ValueError):
+            sessions.track_chat(self.root, "unknown", ref)

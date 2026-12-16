@@ -310,10 +310,12 @@ def run(args):
         if workers:
             report["team"] = workers
         available, _ = select(state, workers, state["tasks"])
-        if len(available) > 1 and sys.platform == "darwin":
+        if available and sys.platform == "darwin":
             from . import team_policy
             from .team import role_for
             auto = team_policy.status(args.root)["enabled"]
+            if not auto and len(available) == 1:
+                return report
             report["parallel_suggestion"] = {
                 "tasks": available, "suggested_roles": {k: role_for(state["tasks"][k], "") for k in available},
                 "next": "Submit scoped briefs to team --auto --results" if auto else "Preview scoped briefs with team before assignment"}

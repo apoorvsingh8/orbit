@@ -63,3 +63,9 @@ The agent should use existing task IDs or create scoped tasks with `task add`. F
 Review the selected tasks, submitted text, routes and estimates. Within explicit authorization, send the same JSON to `orbit team --approve DIGEST --follow --results`. The launcher registers a separate worker and a single-use grant per task. It reports session IDs and changes on stderr and returns a JSON summary on stdout. Omit `--results` for metadata only. Use the launcher's `link session SESSION_ID` for a specific session.
 
 If interrupted, read `orbit monitor` and reconnect using `orbit team --watch SESSION_ID OTHER_ID --results`. Check any blocked, stale or uncertain turn before attempting recovery. A finished turn can leave its runtime idle. **Result ready** means a candidate is available for review. The coordinating agent still needs to inspect it, apply authorized changes, test and record evidence. Preview the next batch after completing prerequisites. Existing session IDs stay attached to their tasks. Use approved session follow-ups for revisions.
+
+## Keep work visible in Sessions
+
+From the project chat run `orbit --root WORKSPACE team --track` to register a reference. Orbit uses CODEX_THREAD_ID or CLAUDE_CODE_SESSION_ID when exactly one is set. If your host does not supply it, use `team --track claude=ID` or `team --track codex=ID` with a verified session ID. Repeating the command reuses the reference. It does not import messages or start background polling.
+
+Sessions shows project tasks, evidence counts, workflows and dedicated worker turns. Select **View worker** on a linked task to inspect a session. A worker returning a candidate leaves the task open for review. Local tasks can have no worker. Host chats outside the project and work that was never recorded are not imported.
