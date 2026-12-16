@@ -8,6 +8,7 @@ from pathlib import Path
 import sqlite3
 from tempfile import NamedTemporaryFile
 
+from .portability import is_link
 from .model import apply_event, new_state, relative_path, require, utc_now
 
 
@@ -38,7 +39,7 @@ class Store:
         return target
 
     def prepare(self, creating):
-        require(not self.directory.is_symlink() and not self.events.is_symlink(),
+        require(not is_link(self.directory) and not is_link(self.events),
                 "Project storage cannot be a symlink")
         if creating:
             if self.directory.exists() and not self.events.is_dir():
@@ -51,7 +52,7 @@ class Store:
         sequence = 0
         for file in sorted(self.events.glob("*.json")):
             sequence += 1
-            require(file.name == f"{sequence:012d}.json" and not file.is_symlink(),
+            require(file.name == f"{sequence:012d}.json" and not is_link(file),
                     f"Unexpected event file {file.name}")
             record = json.loads(file.read_text(encoding="utf-8"))
             require(record["schema_version"] == 1 and record["sequence"] == sequence,
@@ -62,7 +63,7 @@ class Store:
     def transact(self, mutation=None, creating=False, inspect=None):
         self.prepare(creating)
         cache = self.directory / "cache.sqlite3"
-        require(all(not path.is_symlink() for path in self.directory.glob("cache.sqlite3*")),
+        require(all(not is_link(path) for path in self.directory.glob("cache.sqlite3*")),
                 "Project cache cannot be a symlink")
         with closing(sqlite3.connect(cache, timeout=10)) as db, db:
             db.execute("BEGIN IMMEDIATE")
@@ -93,6 +94,7 @@ class Store:
                 staged.write(encode(record))
                 staged.flush()
                 os.fsync(staged.fileno())
+                staged.close()
                 os.link(temporary, target)
             finally:
                 temporary.unlink(missing_ok=True)

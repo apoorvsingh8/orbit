@@ -1,6 +1,6 @@
 # Operating Project OS
 
-Project OS 0.5 runs from a checkout with Python 3.10 or newer. The core uses the Python standard library, including SQLite. Git is required when recording a release against a commit. The installed Codex CLI is required for the supported Codex execution and telemetry routes. The Claude Code route requires its own installed CLI and an existing first-party Claude Max login. Local model routes need a compatible model server and the exact selected model. The foreground service targets Unix-style process supervision and filesystem permissions. The bundled per-user LaunchAgent manager requires macOS and a logged-in GUI session.
+Project OS runs from a checkout with Python 3.10 or newer. The core uses the Python standard library, including SQLite. Git is required when recording a release against a commit. The installed Codex CLI is required for the supported Codex execution and telemetry routes. The Claude Code route requires its own installed CLI and an existing first-party Claude Pro or Max login. Local model routes need a compatible model server and the exact selected model. The foreground service targets Unix-style process supervision and filesystem permissions. The bundled per-user LaunchAgent manager requires macOS and a logged-in GUI session.
 
 ## Initialize a workspace
 
@@ -45,7 +45,7 @@ Put service settings in `.project-os/service/config.json` in the selected worksp
 | `stale_after_seconds` | Age threshold for stale task-assignment heartbeats in the service. |
 | `observation_max_age_seconds` | Maximum age for host observation freshness. |
 | `limits` | Exact four-field resource limit object. Values are nonnegative integers. `cost_microusd` is in millionths of a US dollar. Tokens, wall seconds, and slots control workspace admission and accounting. |
-| `allow_subscription` | Opt in to an explicitly approved `codex-subscription` or `claude-subscription` run. Each adapter checks its own allowed account route and exact model. See [Claude Code setup](claude-code.md) for Max requirements. |
+| `allow_subscription` | Opt in to an explicitly approved `codex-subscription` or `claude-subscription` run. Each adapter checks its own allowed account route and exact model. See [Claude Code setup](claude-code.md) for subscription requirements. |
 | `claude_usage_credits_disabled` | Confirm that the Claude account's Usage credits are disabled. Set this boolean only after verifying the account setting. The default is `false`, which blocks Claude dispatch before provider startup. |
 | `isolate_subscription_home` | Request the Codex adapter's isolated subscription home. Claude Code uses its own native login and dispatch isolation. |
 | `host_sync` | Optional runtime status poll through an existing supported app-server endpoint. Use an absolute `socket` where supplied and optionally an absolute `executable` for the proxy. `transport` accepts `proxy` or `unix_websocket`. Direct Unix socket transport requires a socket. The poll interval accepts 15–3600 seconds and the timeout accepts 1–10 seconds. Defaults are 60 and 8 seconds. |

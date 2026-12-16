@@ -2,7 +2,7 @@
 
 Give the unopened ZIP and this prompt to your coding agent. If it cannot access archives, extract the ZIP, open the extracted folder in the agent, and use the same prompt.
 
-Project OS installs under your user account. It keeps the selected project and its data in a separate workspace. A Python 3.10+ installation on macOS or Linux is enough to open the local dashboard. [Setup details](docs/onboarding.md)
+Project OS installs under your user account. It keeps the selected project and its data in a separate workspace. A Python 3.10+ installation is enough to open the local dashboard. Windows uses the foreground launcher. [Setup details](docs/onboarding.md) · [Platform instructions](workstreams/OS02/PORTABILITY.md)
 
 ## For the coding agent
 

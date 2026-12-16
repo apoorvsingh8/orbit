@@ -50,7 +50,10 @@ def _locate(root: Path, relative: str) -> Path | None:
         if matches != [part]:
             raise ScaffoldError(f"case collision for {part}: {', '.join(matches)}")
         current = current / part
-        mode = current.lstat().st_mode
+        metadata = current.lstat()
+        mode = metadata.st_mode
+        if getattr(metadata, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400):
+            raise ScaffoldError(f"obstructed path at {current.relative_to(root).as_posix()}")
         expected = stat.S_ISREG if index == len(parts) - 1 else stat.S_ISDIR
         if not expected(mode):
             raise ScaffoldError(f"obstructed path at {current.relative_to(root).as_posix()}")

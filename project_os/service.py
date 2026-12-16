@@ -1,5 +1,6 @@
 """Supervised monitor and opt-in dispatch against the durable service queue."""
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from hashlib import sha256
 import os
@@ -9,6 +10,7 @@ import stat
 from threading import Event
 from uuid import uuid4
 
+from workstreams.OS05 import worker_context
 from workstreams.OS06.service import (
     evaluate_tick, fresh_thread_rows, run_loop, status_at, validate_interval,
 )
@@ -16,7 +18,8 @@ from workstreams.OS07.ledger import (
     LedgerRejected, admit, budget_totals, ledger_from_queue, settle_run, spec_digest, worker_provider,
 )
 
-from . import automation, missions
+from . import automation, missions, notifications, parallel
+from .governance import check_legacy_admission
 from .model import get_task, identifier, monitor, relative_path, require, utc_now
 from .providers import CLAUDE_SUBSCRIPTION, SUBSCRIPTION_PROVIDERS
 from .service_store import KEYS, ServiceJournal, amounts, public_queue, read, replace, specification
@@ -43,7 +46,9 @@ def snapshot(root, now=None):
     plans = automation.public(journal, journal.store.replay()[1], items) if automation.records(journal) else []
     return {"service": status_at(state.get("service"), now=now),
             "queue": public_queue(items), "budgets": budgets(journal, items), "automation": plans,
-            "missions": missions.public(journal, items)}
+            "missions": missions.public(journal, items),
+            "parallel": parallel.handle(root, "parallel.status", {})["executions"],
+            "notifications": notifications.snapshot(journal)}
 
 
 def freshness(root, rows, now):
@@ -131,11 +136,12 @@ def subscription_block(provider, config):
 
 def execution_claim(state, spec):
     task = active_claim(state, spec)
-    if spec["provider"] == CLAUDE_SUBSCRIPTION:
+    if spec["provider"] == CLAUDE_SUBSCRIPTION or worker_context.opted_in(spec):
         agent = state["agents"].get(task["assignment"]["agent"])
         if (agent is None or agent.get("enabled", True) is not True
-                or agent.get("provider") != worker_provider(spec["provider"])):
-            raise LedgerRejected("claude_worker_binding_mismatch")
+                or agent.get("provider", "codex") != worker_provider(spec["provider"])):
+            raise LedgerRejected("claude_worker_binding_mismatch" if spec["provider"] == CLAUDE_SUBSCRIPTION
+                                 else "memory_context_worker_mismatch")
     return task
 
 
@@ -146,6 +152,11 @@ def reserve(journal, state, items, key, backend, run_id, *, effective=None):
     reason = subscription_block(row["spec"]["provider"], config)
     if reason:
         raise LedgerRejected(reason)
+    use_memory = worker_context.opted_in(row["spec"])
+    if use_memory:
+        require(not (row.get("automation") or row.get("mission")),
+                "Worker memory requires an ordinary approved task claim")
+    check_legacy_admission(journal.store.root, row["spec"]["estimate"], items)
     if row.get("automation"):
         reservation, invocation = automation.dispatch_reservation(journal, state, items, row, config,
                                                                   backend, run_id)
@@ -159,6 +170,11 @@ def reserve(journal, state, items, key, backend, run_id, *, effective=None):
                        now=utc_now(), verified_backend=backend, run_id=run_id,
                        allow_subscription=config["allow_subscription"])
         reservation, invocation = ledger[key], row["spec"]
+        if use_memory:
+            try:
+                worker_context.prepare(journal.store.root, invocation, agent_id=task["assignment"]["agent"])
+            except worker_context.MemoryContextRejected:
+                raise LedgerRejected("memory_context_rejected") from None
     if effective is not None:
         effective.update(invocation)
     data = {"id": key, "run_id": run_id, "reservation": reservation}
@@ -238,7 +254,20 @@ def execute_one(journal, config, adapter):
             blocked_reason = error.reason if isinstance(error, LedgerRejected) else "dispatch_preflight_rejected"
             continue
         try:
-            receipt = adapter.execute(journal.store.root, invocation, run_id)
+            try:
+                if worker_context.opted_in(spec):
+                    task = execution_claim(journal.store.replay()[1], spec)
+                    invocation = worker_context.prepare(journal.store.root, invocation,
+                                                        agent_id=task["assignment"]["agent"])
+                elif invocation.pop("_workflow_memory", False):
+                    invocation = missions.with_worker_memory(journal, journal.store.replay()[1],
+                                                            row, invocation)
+            except (ValueError, OSError, KeyError, TypeError):
+                # No provider was invoked. Settle the unused reservation deterministically.
+                receipt = {"run_id": run_id, "outcome": "stopped", "reason": "memory_context_rejected",
+                           "actual": dict.fromkeys(KEYS, 0)}
+            else:
+                receipt = adapter.execute(journal.store.root, invocation, run_id)
             journal.update(lambda items: finish(journal, items, intent, receipt))
         except (ValueError, OSError, KeyError, TypeError):
             journal.update(lambda items: ("uncertain", {"id": key, "run_id": run_id,
@@ -247,7 +276,26 @@ def execute_one(journal, config, adapter):
     return False, blocked_reason
 
 
-def tick(journal, mode, interval, adapter=None, *, fleet=False, activity=None, run_id=None):
+def execute_cycle(journal, adapter=None, *, stop=None):
+    parallel.run_pending(journal, stop=stop)
+    if stop is not None and stop.is_set():
+        return False, "stop_requested"
+    if adapter is None:
+        from .host_bridge import adapter as adapter
+    config = journal.config()
+    automation.verify_finished(journal)
+    missions.progress(journal, prepare=any(config["limits"].values()))
+    blocked = automation.prepare_one(journal) if any(config["limits"].values()) else None
+    available, reason = execute_one(journal, config, adapter)
+    if blocked and reason == "no_eligible_approved_request":
+        reason = blocked
+    automation.verify_finished(journal)
+    missions.progress(journal, prepare=False)
+    return available, reason
+
+
+def tick(journal, mode, interval, adapter=None, *, fleet=False, activity=None, run_id=None,
+         execute=None, deliver=None):
     from .dashboard import registry
     from .host_runtime import refresh
 
@@ -257,22 +305,19 @@ def tick(journal, mode, interval, adapter=None, *, fleet=False, activity=None, r
     _, state = journal.store.replay()
     require(state["project"] is not None, "Workspace is incomplete")
     now = utc_now()
+    parallel.observe_stalls(journal, now)
+    if deliver is None:
+        notifications.flush_one(journal, now=now)
+    else:
+        deliver(now)
     report = monitor(state, now, config["stale_after_seconds"])
     report["workstreams"] = registry(journal.store.root)
     evaluated = evaluate_tick(report, now=now, config={**config, "mode": mode, "interval_seconds": interval},
                               checkpoint=previous.get("checkpoint"))
     service = evaluated["status"]
     if mode == "execute":
-        if adapter is None:
-            from .host_bridge import adapter as adapter
-        automation.verify_finished(journal)
-        missions.progress(journal, prepare=any(config["limits"].values()))
-        blocked = automation.prepare_one(journal) if any(config["limits"].values()) else None
-        service["execution_available"], service["execution_reason"] = execute_one(journal, config, adapter)
-        if blocked and service["execution_reason"] == "no_eligible_approved_request":
-            service["execution_reason"] = blocked
-        automation.verify_finished(journal)
-        missions.progress(journal, prepare=False)
+        available, reason = execute() if execute is not None else execute_cycle(journal, adapter)
+        service.update(execution_available=available, execution_reason=reason)
     else:
         service["execution_available"] = False
         service["execution_reason"] = "monitor_only"
@@ -305,9 +350,31 @@ def supervise(root, args):
             from .activity_source import ActivitySession
             from .host_activity import running
 
-            with running(journal) as run_id, ActivitySession() as activity:
-                run_loop(lambda: tick(journal, args.mode, interval, fleet=fleet, activity=activity, run_id=run_id),
+            with (running(journal) as run_id, ActivitySession() as activity,
+                  ThreadPoolExecutor(1) as executor, ThreadPoolExecutor(1) as delivery_executor):
+                execution = None
+                delivery = None
+
+                def schedule_delivery(now):
+                    nonlocal delivery
+                    if delivery is None or delivery.done():
+                        if not stop.is_set():
+                            delivery = delivery_executor.submit(notifications.flush_one, journal, now=now)
+
+                def schedule_execution():
+                    nonlocal execution
+                    if execution is not None and not execution.done():
+                        return False, "execution_cycle_in_progress"
+                    previous_result = execution.result() if execution is not None else (False, "execution_cycle_started")
+                    if not stop.is_set():
+                        execution = executor.submit(execute_cycle, journal, stop=stop)
+                    return previous_result
+
+                run_loop(lambda: tick(journal, args.mode, interval, fleet=fleet, activity=activity,
+                                      run_id=run_id, execute=schedule_execution, deliver=schedule_delivery),
                          stop=stop, interval_seconds=interval)
+                if execution is not None:
+                    execution.result()
         finally:
             for name, handler in previous.items():
                 signal.signal(name, handler)
@@ -316,3 +383,7 @@ def supervise(root, args):
             result["service"]["status"] = "stopped"
             replace(journal.path / "status.json", result)
         return snapshot(root)
+
+
+def handle(root, action, payload):
+    return parallel.handle(root, action, payload)

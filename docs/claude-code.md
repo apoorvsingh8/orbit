@@ -1,12 +1,12 @@
 # Use Claude Code with Project OS
 
-Use `claude-subscription` to run a bounded Project OS job through the first-party Claude Code CLI installed on the same machine. This route is for a local operator who already signs in to Claude Code with their own Claude Max account. Project OS runs the installed CLI and leaves authentication to Claude Code. Keep the route local to that user. Do not offer it as a hosted sign-in or forward another user's session. [Claude Code authentication terms](https://code.claude.com/docs/en/legal-and-compliance)
+Use `claude-subscription` to run a bounded Project OS job through the first-party Claude Code CLI installed on the same machine. This route is for a local operator who already signs in to Claude Code with their own Claude Pro or Max account. Project OS runs the installed CLI and leaves authentication to Claude Code. Keep the route local to that user. Do not offer it as a hosted sign-in or forward another user's session. [Claude Code authentication terms](https://code.claude.com/docs/en/legal-and-compliance)
 
 ## Check the local CLI
 
 Claude dispatch currently requires macOS and the system process isolation used by the Claude adapter. An unavailable isolation guard or managed configuration that can change routing blocks dispatch. The general Project OS offline suite does not require a Claude-capable host.
 
-Install Claude Code using Anthropic's instructions, then sign in through its own terminal flow if you need to establish your Max login. Use the same user and environment that will run Project OS. Keep the account output private. [Claude Code setup](https://code.claude.com/docs/en/setup)
+Install Claude Code using Anthropic's instructions, then sign in through its own terminal flow if you need to establish your subscription login. Use the same user and environment that will run Project OS. Keep the account output private. [Claude Code setup](https://code.claude.com/docs/en/setup)
 
 ```sh
 command -v claude
@@ -14,7 +14,7 @@ claude --version
 claude auth status --text
 ```
 
-These diagnostics do not request a model turn. Confirm the CLI reports your first-party subscription login. Project OS requires a verified Max route before dispatch. API keys, externally supplied OAuth tokens, Anthropic Console billing, and third-party provider credentials do not qualify. Do not add an API key to make the route work. Use a full model ID supported by your account and installed CLI. Model-family aliases can move between versions. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference) · [Model configuration](https://code.claude.com/docs/en/model-config)
+These diagnostics do not request a model turn. Confirm the CLI reports your first-party subscription login. Project OS requires a verified Pro or Max route before dispatch. API keys, externally supplied OAuth tokens, Anthropic Console billing, and third-party provider credentials do not qualify. Do not add an API key to make the route work. Use a full model ID supported by your account and installed CLI. Model-family aliases can move between versions. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference) · [Model configuration](https://code.claude.com/docs/en/model-config)
 
 Confirm that **Usage credits are disabled** in the Claude account's Settings → Usage. Claude can automatically switch to paid credits after included quota is exhausted when this setting is enabled. The workspace's zero monetary budget is a local admission setting. It does not control the account's billing. Project OS requires explicit confirmation that paid credits are disabled before dispatch. [Claude Help Center on Usage credits](https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans)
 
@@ -106,7 +106,7 @@ Review the worker, exact provider and model, output path, acceptance rule, timeo
 
 ## Approve, execute, and verify
 
-The command marked `--mode execute` can consume Claude Max quota. Run it only when you intend to send the approved synthetic request through the installed CLI. Substitute the digest returned by `mission show` and a future UTC expiry.
+The command marked `--mode execute` can consume Claude subscription quota. Run it only when you intend to send the approved synthetic request through the installed CLI. Substitute the digest returned by `mission show` and a future UTC expiry.
 
 ```sh
 "$toolkit/project-os" --root "$workspace" mission approve claude-check \
@@ -125,7 +125,7 @@ For the queue and automation interfaces, select `claude-subscription` and the ex
 
 - Claude Code uses the operator's native login. Project OS rejects unverified authentication and alternate routes. It does not extract or store login tokens, automate sign-in, request extra paid capacity, or select a fallback model. A result that reports a different model is held for reconciliation.
 - A dispatched worker receives approved prompt data in a bounded working directory, with tools, MCP, hooks, user and project settings, and session persistence restricted for the dispatched turn. Supply authorized task inputs in the prompt or through verified dependency output. Project OS stages the result privately. Only the controller can publish a passing mission candidate at its approved path.
-- Resource settings govern local admission and accounting. Zero monetary admission leaves Claude Max quota and availability under provider control. Check the recorded usage basis before interpreting token totals. Missing provider usage is unknown.
+- Resource settings govern local admission and accounting. Zero monetary admission leaves Claude subscription quota and availability under provider control. Check the recorded usage basis before interpreting token totals. Missing provider usage is unknown.
 - The repository's optional project skill and Claude hook telemetry are separate from the worker. A hook observation is metadata. It grants neither a claim nor an approval and cannot establish Desktop status or attention.
 
 ## Observe an interactive session with workspace-local hooks
@@ -140,7 +140,7 @@ The optional [Claude Code project skill](../.claude/skills/project-orchestrator/
 | --- | --- |
 | Claude executable unavailable | Confirm `command -v claude` from the account and environment launching Project OS. |
 | Isolation or managed configuration rejected | Use a supported macOS host and keep administrative policy intact. A blocked isolation or policy check prevents dispatch. |
-| Subscription preflight rejected | Check native `claude auth status` locally, the Max account, whether Usage credits are disabled, and whether a credential helper or alternate route is selected. An interactive login check can succeed while the isolated preflight still rejects the route. Use only your established first-party account. |
+| Subscription preflight rejected | Check native `claude auth status` locally, the subscription account, whether Usage credits are disabled, and whether a credential helper or alternate route is selected. An interactive login check can succeed while the isolated preflight still rejects the route. Use only your established first-party account. |
 | Mission remains queued | Check `allow_subscription`, the exact approval digest and expiry, worker grant, dependency status, budget, and whether the service was run in execute mode. |
 | Provider outcome uncertain | Keep the original run ID and reservation. Inspect queue status and reconcile only with independent evidence of that run's outcome. |
 | Candidate check failed | Inspect the failed check and the approved repair allowance. The sample policy has zero repairs. Use a new proposal if the requested output, acceptance rule, or provider needs to change. |

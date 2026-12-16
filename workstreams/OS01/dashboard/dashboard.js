@@ -1,7 +1,14 @@
 "use strict";
 
 const pages = {
-  overview: ["Overview", "Track readiness, current work, and verified evidence."],
+  overview: ["Home", "See what needs your attention and where work stands."],
+  orchestrator: ["Orchestrator", "Describe a goal and guide it from proposal to verified result."],
+  projects: ["Projects", "Open a workspace and review its latest status."],
+  agents: ["Agents", "Review assignments and observed activity."],
+  capabilities: ["Capabilities", "See available tools, setup, and execution eligibility."],
+  knowledge: ["Knowledge", "Find project records and their sources."],
+  inbox: ["Inbox", "Review decisions, blocked work, and recovery."],
+  deliverables: ["Deliverables", "Open recorded results, evidence, and release receipts."],
   settings: ["Settings", "Review coding plans and local tool detection."],
   missions: ["Missions", "Review approved scope, task dependencies, checks, and outcomes."],
   tasks: ["Tasks", "Inspect assignments, dependencies, and task evidence."],
@@ -619,8 +626,8 @@ function render() {
     ? ["Your workspace is ready", "Start with a task or review your coding plans."]
     : pages[page];
   const tools = byId("tools-toggle");
-  tools.hidden = !simple;
-  byId("project-tools").hidden = simple && tools.getAttribute("aria-expanded") !== "true";
+  tools.hidden = false;
+  byId("project-tools").hidden = tools.getAttribute("aria-expanded") !== "true";
   byId("page-title").textContent = title;
   byId("page-description").textContent = description;
   for (const link of document.querySelectorAll("nav a")) {
@@ -628,7 +635,8 @@ function render() {
     else link.removeAttribute("aria-current");
   }
   byId("metrics").hidden = page !== "overview" || !snapshot || Boolean(starter);
-  byId("task-panel").hidden = !["overview", "tasks"].includes(page) || !snapshot || Boolean(starter);
+  byId("task-panel").hidden = !["overview", "tasks"].includes(page) || !snapshot || Boolean(starter)
+    || (page === "tasks" && consoleTaskView !== "list");
   const secondary = byId("secondary");
   secondary.replaceChildren();
   if (simple) {
@@ -639,6 +647,7 @@ function render() {
     hostSyncPanel();
   }
   renderOnboarding(page);
+  renderCommandCenter(page);
   if (!snapshot) return;
   byId("workspace").textContent = text(snapshot.project?.id, "Workspace");
   if (starter) {
@@ -707,6 +716,7 @@ function switchProject(event) {
   const id = event.target.value;
   if (id === selectedProject) return;
   selectedProject = id;
+  renderProjectDirectory();
   resetOnboarding();
   pending?.abort();
   pending = null;
@@ -763,6 +773,7 @@ async function refresh() {
     byId("connection").textContent = `Read ${at(data.observed_at)}`;
     loadOnboarding();
     render();
+    refreshConsole();
     scheduleObservationExpiry();
   } catch (error) {
     if (pending !== request) return;
@@ -773,6 +784,7 @@ async function refresh() {
       : `Could not read ${project || "the host project"}. ${error.message}`;
     byId("error").hidden = false;
     render();
+    refreshConsole();
     scheduleObservationExpiry();
   } finally {
     if (pending === request) {
@@ -798,6 +810,7 @@ byId("status-filter").addEventListener("change", renderTasks);
 byId("refresh").addEventListener("click", () => {
   refresh();
   readProjectDirectory();
+  refreshConsole();
   loadOnboarding({reload: true, preserveDraft: true});
 });
 byId("project-select").addEventListener("change", switchProject);
@@ -813,7 +826,12 @@ byId("detail").addEventListener("close", () => {
   else if (detailTrigger) byId("page-title").focus();
   detailTrigger = null;
 });
+byId("mobile-nav-toggle").addEventListener("click", (event) => {
+  const button = event.currentTarget;
+  button.setAttribute("aria-expanded", String(button.getAttribute("aria-expanded") !== "true"));
+});
 window.addEventListener("hashchange", () => {
+  byId("mobile-nav-toggle").setAttribute("aria-expanded", "false");
   byId("status-filter").value = route()[1];
   byId("search").value = "";
   render();

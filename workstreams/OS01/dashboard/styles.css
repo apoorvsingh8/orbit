@@ -215,3 +215,118 @@ code { font-size: .83rem; overflow-wrap: anywhere; }
 .plan-setup-request { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 11px; margin-top: 3px; }
 .plan-setup-request button { margin-top: 3px; }
 .settings-actions .copy-request { align-self: start; }
+
+/* Command center */
+#command-content { display: grid; gap: 16px; min-width: 0; }
+#command-center.has-command-content { margin-bottom: 18px; }
+.console-card {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  justify-items: stretch;
+  gap: 12px;
+  padding: clamp(15px, 2.4vw, 23px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.console-card > h2 { font-size: clamp(1.13rem, 2vw, 1.35rem); }
+.console-welcome {
+  align-items: start;
+  background: #eaf0ff;
+  border-color: #cad8fc;
+  padding-block: clamp(20px, 4vw, 36px);
+}
+.console-primary-link {
+  justify-self: start;
+  background: var(--accent);
+  color: #fff;
+  border-radius: 8px;
+  padding: 9px 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.console-primary-link:hover { background: #1b3d9a; }
+.console-metrics, .console-grid, .task-board {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+}
+.console-status:has(p:empty):not(:has(button)) { display: none; }
+.console-status .notice { margin-bottom: 6px; }
+.goal-form, .console-form { display: grid; gap: 12px; }
+.goal-form label, .console-form label { display: grid; gap: 5px; font-weight: 670; }
+.goal-form button, .console-form button { justify-self: start; }
+.goal-form textarea, .console-form textarea {
+  font: inherit;
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  padding: 10px;
+  border: 1px solid #bac8e0;
+  border-radius: 8px;
+  background: #f9fbff;
+  color: inherit;
+}
+.goal-form textarea:focus-visible, .console-form textarea:focus-visible {
+  outline: 3px solid #5277df;
+  outline-offset: 2px;
+}
+.console-rows { display: grid; min-width: 0; gap: 8px; }
+.console-record {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.console-record > * { min-width: 0; }
+.console-record > div { flex: 1 1 140px; }
+.console-record code, .console-card code { overflow-wrap: anywhere; }
+.console-tabs, .console-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.console-tabs button[aria-pressed="true"] { background: #e5edff; border-color: #869fdc; }
+.console-chat { display: grid; gap: 12px; }
+.console-chat-item { background: #eef3ff; border-radius: 10px; padding: 12px 16px; }
+.console-chat-item p { white-space: pre-wrap; }
+.console-card dl { margin: 0; display: grid; grid-template-columns: minmax(80px, auto) minmax(0, 1fr); gap: 6px 12px; }
+.console-card dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.console-card dt { font-weight: 700; }
+.console-card details { min-width: 0; }
+.console-card details summary { cursor: pointer; }
+.sidebar { overflow-y: auto; }
+@media (max-width: 700px) {
+  .sidebar { overflow-y: visible; }
+  .sidebar nav { row-gap: 7px; }
+  .console-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); }
+}
+
+#mobile-nav-toggle { display: none; }
+.artifact-preview {
+  margin: 0;
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f6f8fd;
+}
+@media (max-width: 700px) {
+  .sidebar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  #mobile-nav-toggle { display: inline-block; background: #283f68; color: #fff; border-color: #526a97; }
+  .sidebar nav { grid-column: 1 / -1; margin: 0; }
+  #mobile-nav-toggle[aria-expanded="false"] + nav { display: none; }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

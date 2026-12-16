@@ -9,6 +9,7 @@ from pathlib import Path
 import sqlite3
 from tempfile import NamedTemporaryFile
 
+from .portability import is_link
 from .model import identifier, require, utc_now
 from .providers import EXECUTION_PROVIDERS
 from .store import Store, encode
@@ -32,7 +33,7 @@ def amounts(value):
 
 
 def safe_path(path):
-    require(not path.is_symlink(), f"Service path cannot be a symlink: {path.name}")
+    require(not is_link(path), f"Service path cannot be a symlink: {path.name}")
     return path
 
 
@@ -124,6 +125,7 @@ class ServiceJournal:
                     staged.write(b"*\n")
                     staged.flush()
                     os.fsync(staged.fileno())
+                    staged.close()
                     try:
                         os.link(source, ignore)
                     except FileExistsError:

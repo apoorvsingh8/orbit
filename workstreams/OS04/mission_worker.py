@@ -4,8 +4,9 @@ from pathlib import PurePosixPath
 
 from workstreams.OS07.mission_policy import artifact_path
 
-from . import claude_adapter, cli_adapter
+from . import claude_adapter, cli_adapter, local_adapter
 from .dispatch import DispatchError, conflicting_scopes
+from .skill_context import extend_instruction
 
 
 _PROVIDERS = frozenset({"claude-subscription", "codex-subscription", "ollama", "lmstudio"})
@@ -90,18 +91,40 @@ def plan_assignments(state, jobs, *, authorize, reserved_paths=()):
     return {"assignments": assignments, "deferred": dict(sorted(deferred.items()))}
 
 
-def execute(workspace, spec, *, run_id, artifact, authorized=False, executable=None,
-            runtime_dir=None, isolate_subscription_home=False, usage_credits_disabled=False):
-    """Produce a private review using the exact approved instruction and model."""
-    target = artifact_path(artifact)
+def produce_candidate(workspace, spec, *, run_id, authorized=False, artifact=None,
+                      executable=None, runtime_dir=None, isolate_subscription_home=False,
+                      usage_credits_disabled=False, approved_skills=()):
+    """Return a private, exact-route candidate for controller verification."""
+    request = dict(spec)
+    if approved_skills:
+        if authorized is not True:
+            raise ValueError("Approved skill access requires execution authorization")
+        request["instruction"] = extend_instruction(
+            workspace, spec.get("provider"), spec.get("instruction"), approved_skills,
+        )
+    if artifact is not None:
+        request["mission_artifact"] = artifact_path(artifact)
     if spec.get("provider") == claude_adapter.PROVIDER:
         return claude_adapter.run(
-            workspace, {**spec, "mission_artifact": target}, run_id=run_id, authorized=authorized,
+            workspace, request, run_id=run_id, authorized=authorized,
             executable="claude" if executable is None else executable, runtime_dir=runtime_dir,
             usage_credits_disabled=usage_credits_disabled,
         )
+    if spec.get("provider") in ("ollama", "lmstudio"):
+        return local_adapter.run(workspace, request, run_id=run_id, authorized=authorized,
+                                 runtime_dir=runtime_dir)
     return cli_adapter.run(
-        workspace, {**spec, "mission_artifact": target}, run_id=run_id, authorized=authorized,
+        workspace, request, run_id=run_id, authorized=authorized,
         executable="codex" if executable is None else executable, runtime_dir=runtime_dir,
         isolate_subscription_home=isolate_subscription_home, isolate_workspace=True,
+    )
+
+
+def execute(workspace, spec, *, run_id, artifact, authorized=False, executable=None,
+            runtime_dir=None, isolate_subscription_home=False, usage_credits_disabled=False):
+    """Compatibility entry point for a candidate bound to an approved artifact."""
+    return produce_candidate(
+        workspace, spec, run_id=run_id, artifact=artifact_path(artifact), authorized=authorized,
+        executable=executable, runtime_dir=runtime_dir, isolate_subscription_home=isolate_subscription_home,
+        usage_credits_disabled=usage_credits_disabled,
     )

@@ -4,7 +4,7 @@ Give your coding agent the unopened ZIP and paste:
 
 > Set up Project OS from this ZIP for my project.
 
-The agent inspects the archive and extracts it into a fresh folder separate from your project. If your agent cannot access the ZIP, extract it yourself and open the extracted folder in the agent. You can also run the same setup command yourself. Python 3.10 or later on macOS or Linux is the only prerequisite for installation and the Web UI.
+The agent inspects the archive and extracts it into a fresh folder separate from your project. If your agent cannot access the ZIP, extract it yourself and open the extracted folder in the agent. You can also run the same setup command yourself. Use Python 3.10 or later. Windows uses a local NTFS install and a foreground dashboard. [Windows foreground instructions](../workstreams/OS02/PORTABILITY.md)
 
 ## Choose the workspace and coding tools
 
@@ -17,7 +17,7 @@ Select all coding tools or plans you already use.
 | Selection | CLI ID | What to expect |
 | --- | --- | --- |
 | Codex | `codex` | Local Codex workflow. Approved subscription execution needs a compatible installed CLI, the supported first-party account route, and an exact model. |
-| Claude Code | `claude` | Local Claude Code workflow. Approved subscription execution needs a compatible installed CLI, supported Max authentication, and the workspace confirmation for disabled Usage credits. |
+| Claude Code | `claude` | Local Claude Code workflow. Approved subscription execution needs a compatible installed CLI, supported first-party Pro or Max authentication, and the workspace confirmation for disabled Usage credits. |
 | Local Ollama or LM Studio | `local` | Local model workflow. Choose the actual server and exact installed model when preparing an execution request. |
 | Other assistant or manual | `manual` | Follow the project instructions through your existing assistant or record assignments and evidence manually. |
 | None | `none` | Use the Web UI and manual project tracking. This choice is exclusive. |
@@ -39,6 +39,8 @@ The default per-user install is `$HOME/.local/share/project-os`. It has its own 
 Setup prints JSON with `workspace`, `install_dir`, `project.project_id`, and the dashboard result. When the dashboard is running, open `dashboard.url` and confirm the page identifies the correct project. When `dashboard.browser_opened` is true, use the browser tab already opened by setup. If the field is false or omitted, use the reported URL. Use the URL the installer returns for that dashboard session. The installer prefers 8765 by default and can select an available loopback port. In the Web UI, review the plan list and suggested worker in settings. Use **Save** to persist preferences for the current workspace, or **Skip for now** to leave them unchanged. For an enrolled project's settings, open that workspace directly. A dashboard started with the standalone `project-os dashboard` command displays settings read-only.
 
 The dashboard's workspace settings save preferences only. To execute a queued review or mission, separately configure the provider, worker grant, workspace budgets and exact approved request. Dispatch requires explicit execute mode. Setup does not sign into an account, download models, install a background monitor, or substitute another provider. [Missions](missions.md) · [Operations](operations.md)
+
+Open **Orchestrator** to draft a goal from the browser. The reviewer can open the same workspace through the installed CLI and approve the exact plan there. Execution also requires a scoped grant. A candidate stays private until an independent check accepts its bytes. The [command guide](commands-v1.md) documents the fixture route, provider-backed workflow and review controls.
 
 ## Reopen, check, or stop the Web UI
 
@@ -68,13 +70,23 @@ After you save additional plans in the dashboard, run setup again with the same 
 
 ## Repeat setup or update safely
 
-When you have a new trusted Project OS ZIP, extract it into a fresh toolkit folder. Stop the installer-managed dashboard for the selected workspace with the installed command above. Run the newer ZIP's setup with the same workspace and install paths. Omit `--plans` and `--preferred-worker` to preserve the existing preferences. The same command can repair or repeat an installation without starting a new project.
+Run setup again with the existing installation and workspace to preserve their identity. Omit `--plans` and `--preferred-worker` to preserve saved preferences. Repeat setup keeps the active toolkit release selected.
+
+For local updates, place a trusted build's ZIP and `release.json` in a chosen folder. Confirm the archive SHA-256 through a trusted channel. Use the installed setup command to opt in and check the source.
 
 ```sh
-python3 setup.py --workspace "/absolute/project folder"
+setup="$HOME/.local/share/project-os/setup.py"
+python3 "$setup" installation source --directory "/absolute/path/to/release folder"
+python3 "$setup" installation check
 ```
 
-Check the returned status and use `dashboard status` to verify the reopened instance. A newly selected project starts with `none` if you omit `--plans`. To change preferences explicitly, use Web UI settings or pass the new plan list. Keep a copy of the prior ZIP if you need its toolkit version later. Preserve the workspace and its `.project-os` data when troubleshooting installer or UI problems.
+Ask the user to review the returned candidate and exact archive hash before running the update. Use the installed setup path for their installation.
+
+```sh
+python3 "$setup" installation update --sha256 REVIEWED_ARCHIVE_SHA256
+```
+
+Keep the previous release identifier printed by update. Stop and reopen the dashboard when ready to use the new runtime. If you need to revert, run `installation rollback --release PREVIOUS_RELEASE_SHA256` through the same setup script and reopen the dashboard again. Checks during setup and dashboard open/status report availability in JSON. The user decides when to select a release. If an older installed setup script lacks these commands, run the trusted newer extracted setup script with `--install-dir` pointing to the existing installation. [Release preparation and verification](../workstreams/OS02/LIFECYCLE.md)
 
 ## If setup needs attention
 

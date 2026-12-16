@@ -1,15 +1,18 @@
 """Serve Project OS state and opt-in workspace preferences on loopback."""
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from hmac import compare_digest
 import json
 import mimetypes
 import re
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
+from . import commands
 from .coordination import observations
 from .model import monitor, utc_now
-from .settings_api import PATH as SETTINGS_PATH, SettingsAPI, SettingsError, loopback_origin
+from .settings_api import (PATH as SETTINGS_PATH, CSRF_HEADER, SettingsAPI, SettingsError,
+                           _check_origin, loopback_origin)
 from .store import Store, encode
 from .projects import ProjectRegistry, public as project_directory
 from .host_runtime import summary as host_summary
@@ -106,6 +109,41 @@ def create_server(root, port, *, settings_writes=False):
             except SettingsError as error:
                 self.send_json(error.status, {"error": str(error)})
 
+        def do_POST(self):
+            try:
+                origin = self.dashboard_origin()
+                if self.requestline.split()[1] != "/api/commands":
+                    raise SettingsError(404, "Dashboard endpoint unavailable")
+                if settings.token is None:
+                    raise SettingsError(403, "Dashboard commands are read-only")
+                _check_origin(self.headers, origin, required=True)
+                tokens = self.headers.get_all(CSRF_HEADER, [])
+                if len(tokens) != 1 or not tokens[0].isascii() or not compare_digest(tokens[0], settings.token):
+                    raise SettingsError(403, "Invalid dashboard command token")
+                if (len(self.headers.get_all("Content-Type", [])) != 1
+                        or self.headers.get_content_type() != "application/json"):
+                    raise SettingsError(415, "Expected application/json")
+                lengths = self.headers.get_all("Content-Length", [])
+                if (len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,10}", lengths[0])
+                        or self.headers.get_all("Transfer-Encoding") or self.headers.get_all("Content-Encoding")):
+                    raise SettingsError(400, "Invalid command request length or encoding")
+                size = int(lengths[0])
+                if not 1 <= size <= commands.MAX_BODY:
+                    raise SettingsError(413 if size else 400, "Invalid command request size")
+                self.connection.settimeout(5)
+                raw = self.rfile.read(size)
+                if len(raw) != size:
+                    raise SettingsError(400, "Incomplete command request")
+                response = commands.dispatch(root, commands.decode(raw))
+            except SettingsError as error:
+                response = error.status, commands.failure(commands.CommandError("http_rejected", str(error), error.status))
+            except commands.CommandError as error:
+                response = error.status, commands.failure(error)
+            except OSError:
+                error = commands.CommandError("request_unavailable", "Unable to read command request", 400)
+                response = error.status, commands.failure(error)
+            self.send_json(*response)
+
         def do_GET(self):
             try:
                 origin = self.dashboard_origin()
@@ -116,8 +154,34 @@ def create_server(root, port, *, settings_writes=False):
                         raise SettingsError(404, "Dashboard endpoint unavailable")
                     self.send_json(200, settings.read(self.headers, origin))
                     return
+                if path == "/api/console":
+                    if not re.fullmatch(r"/api/console(?:\?[^\s#]*)?", self.requestline.split()[1]):
+                        raise SettingsError(404, "Dashboard endpoint unavailable")
+                    _check_origin(self.headers, origin, required=False)
+                    arguments = parse_qs(parsed.query, keep_blank_values=True, strict_parsing=True, max_num_fields=1)
+                    if arguments and set(arguments) != {"project"}:
+                        raise SettingsError(400, "Use a single project query parameter")
+                    data = commands.console(root, arguments["project"][0] if arguments else None)
+                    self.send_json(200, {**data, "writable": settings.token is not None, "csrf_token": settings.token})
+                    return
+                if self.requestline.split()[1] == "/api/monitor":
+                    _check_origin(self.headers, origin, required=False)
+                    from .governance import remote_snapshot
+
+                    credentials = self.headers.get_all("Authorization", [])
+                    try:
+                        if len(credentials) != 1:
+                            raise ValueError("Monitoring authorization required")
+                        data = remote_snapshot(root, credentials[0])
+                    except (OSError, ValueError):
+                        raise SettingsError(403, "Monitoring authorization required") from None
+                    self.send_json(200, data)
+                    return
             except SettingsError as error:
                 self.send_json(error.status, {"error": str(error)})
+                return
+            except commands.CommandError as error:
+                self.send_json(error.status, commands.failure(error))
                 return
             except ValueError:
                 self.send_json(400, {"error": "Invalid dashboard request"})

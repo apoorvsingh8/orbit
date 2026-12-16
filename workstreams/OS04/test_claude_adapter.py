@@ -99,7 +99,7 @@ class ClaudeWorkerTests(unittest.TestCase):
 
     def test_alternative_or_unknown_routes_fail_closed(self):
         for index, override in enumerate((
-            {"authMethod": "OAuth"}, {"subscriptionType": "pro"}, {"apiProvider": "bedrock"},
+            {"authMethod": "OAuth"}, {"subscriptionType": "free"}, {"apiProvider": "bedrock"},
             {"apiKeySource": "/login managed key"}, {"subscriptionType": None}, {"loggedIn": False},
         )):
             with self.subTest(override=override):
@@ -108,6 +108,15 @@ class ClaudeWorkerTests(unittest.TestCase):
                 self.assertEqual((result["status"], result["reason"]),
                                  ("blocked", "claude_max_login_unverified"))
         self.assertFalse(list(self.runtime.iterdir()))
+
+    def test_guarded_pro_route_uses_effective_user(self):
+        self.auth.write_text(json.dumps({**AUTH, "subscriptionType": "pro"}), encoding="utf-8")
+        from pwd import getpwuid
+        with patch.dict(os.environ, {"USER": "untrusted-override"}):
+            result = self.run_worker()
+            actual = claude_adapter._child_env(self.workspace, self.runtime)
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(actual["USER"], getpwuid(os.geteuid()).pw_name)
 
     def test_success_strips_environment_and_stages_only_private_answer(self):
         injected = dict.fromkeys(("ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN",

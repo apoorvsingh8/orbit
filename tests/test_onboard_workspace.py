@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-from project_os import onboard_workspace
+from project_os import onboard_workspace, onboarding
 from project_os import plan_settings
 
 
@@ -22,11 +22,13 @@ class WorkspaceOnboardingTests(unittest.TestCase):
         cls.addClassCleanup(fixture.cleanup)
         cls.toolkit = Path(fixture.name) / "Durable Toolkit"
         cls.toolkit.mkdir()
-        for name in ("project-os", "setup.py", "CLAUDE.md"):
-            shutil.copy2(CHECKOUT / name, cls.toolkit / name)
-        for name in ("project_os", "workstreams", ".claude"):
-            shutil.copytree(CHECKOUT / name, cls.toolkit / name,
-                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "test_*.py", ".os02-test-*"))
+        files, _ = onboarding.payload(CHECKOUT)
+        for name, data in files.items():
+            destination = cls.toolkit / name
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(data)
+            if name in {"setup.py", "project-os"}:
+                destination.chmod(0o700)
 
     def setUp(self):
         fixture = tempfile.TemporaryDirectory(prefix=".workspace-root-test-", dir=self.toolkit.parent)

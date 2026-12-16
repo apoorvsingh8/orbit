@@ -261,26 +261,30 @@ def _terminal_event(stdout):
         for line in stdout.splitlines():
             event = json.loads(line)
             if not isinstance(event, dict):
-                return None, None
+                return None, None, None
             kind = event.get("type")
             if kind in {"error", "turn.failed"}:
-                return None, None
+                return None, None, None
             if kind == "turn.started":
                 if started:
-                    return None, None
+                    return None, None, None
                 started = True
             elif kind == "turn.completed":
                 if not started or completed is not None:
-                    return None, None
+                    return None, None, None
                 completed = event
             elif kind == "item.completed":
                 item = event.get("item")
-                if started and completed is None and isinstance(item, dict):
-                    if item.get("type") == "agent_message":
+                if isinstance(item, dict):
+                    text = item.get("message")
+                    if (item.get("type") == "error" and isinstance(text, str)
+                            and text.startswith("model rerouted: ")):
+                        return None, None, "codex_model_rerouted"
+                    if started and completed is None and item.get("type") == "agent_message":
                         message = item.get("text")
     except (ValueError, UnicodeError):
-        return None, None
-    return completed, message
+        return None, None, None
+    return completed, message, None
 
 
 def _stop(process):
@@ -311,6 +315,8 @@ def _isolated_subscription(scratch, environment):
         f"(allow file-write* (subpath {json.dumps(str(directory))}) (literal \"/dev/null\"))\n",
         encoding="utf-8",
     )
+    # Codex discovers personal skills through HOME separately from CODEX_HOME.
+    environment["HOME"] = str(directory)
     environment["CODEX_HOME"] = str(runtime)
     return [str(guard), "-f", str(profile)]
 
@@ -401,9 +407,9 @@ def run(workspace, request, *, run_id, authorized=False, executable="codex",
                                    **_observed_launch(stdout, stderr))
     except (OSError, ValueError, subprocess.TimeoutExpired):
         return receipt("uncertain", "worker_or_persistence_error")
-    event, message = _terminal_event(stdout)
+    event, message, rejected = _terminal_event(stdout)
     if event is None:
-        return receipt("uncertain", "completion_event_unverified", **_observed_launch(stdout, stderr))
+        return receipt("uncertain", rejected or "completion_event_unverified", **_observed_launch(stdout, stderr))
     usage = event.get("usage")
     counts = None
     if isinstance(usage, dict):

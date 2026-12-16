@@ -10,8 +10,8 @@ def main():
     if sys.version_info < (3, 10):
         print("Project OS setup requires Python 3.10 or later.", file=sys.stderr)
         return 2
-    if not sys.platform.startswith(("darwin", "linux")):
-        print("Project OS setup supports macOS and Linux.", file=sys.stderr)
+    if not sys.platform.startswith(("darwin", "linux", "win32")):
+        print("Project OS setup supports macOS, Linux, and Windows foreground operation.", file=sys.stderr)
         return 2
 
     folder = Path(__file__).resolve().parent

@@ -9,15 +9,25 @@
   <script src="./missions.js" defer></script>
   <script src="./desktop.js" defer></script>
   <script src="./onboarding.js" defer></script>
+  <script src="./command-center.js" defer></script>
+  <script src="./opt-in.js" defer></script>
   <script src="./dashboard.js" defer></script>
 </head>
 <body>
   <a href="#main" class="skip">Skip to content</a>
   <aside class="sidebar">
     <div class="brand"><span class="mark" aria-hidden="true">◈</span><span>Project OS</span></div>
-    <nav aria-label="Dashboard">
-      <a href="#overview" aria-current="page">Overview</a>
+    <button id="mobile-nav-toggle" type="button" aria-controls="primary-nav" aria-expanded="false">Menu</button>
+    <nav id="primary-nav" aria-label="Dashboard">
+      <a href="#overview" aria-current="page">Home</a>
+      <a href="#orchestrator">Orchestrator</a>
+      <a href="#projects">Projects</a>
       <a href="#tasks">Tasks</a>
+      <a href="#agents">Agents</a>
+      <a href="#capabilities">Capabilities</a>
+      <a href="#knowledge">Knowledge</a>
+      <a href="#inbox">Inbox</a>
+      <a href="#deliverables">Deliverables</a>
       <a href="#settings">Settings</a>
       <button id="tools-toggle" type="button" aria-expanded="false" aria-controls="project-tools" hidden>Project tools</button>
       <div id="project-tools">
@@ -69,6 +79,10 @@
         <div id="task-list"></div>
       </section>
       <section id="onboarding" aria-label="Workspace settings" hidden></section>
+      <section id="command-center" aria-label="Command center" hidden>
+        <p id="command-announcement" class="visually-hidden" role="status" aria-live="polite"></p>
+        <div id="command-content"></div>
+      </section>
       <section id="secondary" aria-label="Project records"></section>
     </div>
   </main>

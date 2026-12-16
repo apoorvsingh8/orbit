@@ -15,7 +15,7 @@ REASONS = frozenset({
     "isolated_subscription_unavailable",
     "claude_executable_missing", "claude_isolation_unavailable", "claude_managed_configuration_present",
     "claude_version_unrecognized", "claude_max_login_unverified", "claude_usage_credits_unverified",
-    "claude_model_mismatch", "claude_model_unverified",
+    "claude_model_mismatch", "claude_model_unverified", "codex_model_rerouted",
 })
 
 
@@ -23,7 +23,8 @@ STAGES = frozenset({"process_started", "cli_thread_started", "cli_turn_started",
 DIAGNOSTICS = frozenset({
     "invalid_cli_arguments", "cli_configuration_error", "model_unavailable", "subscription_auth_error",
     "subscription_rate_limited", "runtime_write_denied", "sandbox_initialization_error",
-    "provider_transport_error",
+    "provider_transport_error", "cli_app_server_start_failed", "cli_thread_start_failed",
+    "cli_turn_start_failed", "cli_prompt_unreadable",
 })
 
 
@@ -32,6 +33,10 @@ def backend_for(provider):
         from workstreams.OS04 import claude_adapter
 
         return claude_adapter
+    if provider in {"ollama", "lmstudio"}:
+        from workstreams.OS04 import local_adapter
+
+        return local_adapter
     return cli_adapter
 
 
@@ -48,7 +53,7 @@ class ProviderBridge:
         config = ServiceJournal(workspace).config()
         if spec["provider"] == CLAUDE_SUBSCRIPTION:
             options["usage_credits_disabled"] = config["claude_usage_credits_disabled"]
-        elif config["isolate_subscription_home"]:
+        elif spec["provider"] == "codex-subscription" and config["isolate_subscription_home"]:
             options["isolate_subscription_home"] = True
         if "_mission_artifact" in spec:
             from workstreams.OS04.mission_worker import execute

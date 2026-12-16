@@ -30,6 +30,8 @@ def parser():
     root.add_argument("--version", action="version", version=__version__)
     root.add_argument("--root", default=".")
     command = root.add_subparsers(dest="command", required=True)
+    command.add_parser("command", help="Read one versioned command as JSON on stdin")
+    command.add_parser("remote-monitor", add_help=False, help="Serve a dedicated read-only HTTPS monitor")
 
     for name in ("init", "adopt"):
         sub = command.add_parser(name)
@@ -241,6 +243,8 @@ def run(args):
         from .automation import manage
         return manage(args.root, args)
     if args.command == "service":
+        require(os.name == "posix" or args.action == "status",
+                "Service execution and background monitoring require a POSIX host")
         from .service import supervise
         return supervise(args.root, args)
     if args.command == "queue":
@@ -288,16 +292,31 @@ def run(args):
 def main():
     from .workflows import ENTRY_POINTS, delegate
     command_line = sys.argv[1:]
+    if command_line and command_line[0] == "remote-monitor":
+        from .remote_monitor import main as remote_monitor_main
+
+        return remote_monitor_main(command_line[1:])
     if command_line and command_line[0] in ENTRY_POINTS:
         return delegate(command_line[0], command_line[1:])
     arguments = parser()
     args, tail = arguments.parse_known_args()
+    if args.command == "remote-monitor":
+        arguments.error("Use project-os remote-monitor serve --root WORKSPACE ...")
     if tail:
         if args.command == "mission" and args.action == "start" and args.instruction is None and len(tail) == 1:
             args.instruction = tail[0]
         else:
             arguments.error("unexpected arguments: " + " ".join(tail))
     try:
+        if args.command == "command":
+            from .commands import CommandError, MAX_BODY, decode, dispatch, failure
+
+            try:
+                code, reply = dispatch(args.root, decode(sys.stdin.buffer.read(MAX_BODY + 1)))
+            except CommandError as error:
+                code, reply = error.status, failure(error)
+            print(encode(reply), end="")
+            return int(code >= 400)
         if args.command == "dashboard" and not args.json:
             serve(Path(args.root).resolve(strict=True), args.port)
             return 0

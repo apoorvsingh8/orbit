@@ -1,8 +1,9 @@
-"""Run a bounded candidate-only Claude Code turn using native Max sign-in."""
+"""Run a bounded candidate-only Claude Code turn using native Pro or Max sign-in."""
 
 import json
 import os
 from pathlib import Path
+import pwd
 import re
 import subprocess
 import sys
@@ -39,6 +40,7 @@ def _child_env(home, scratch):
     return {
         "PATH": "/usr/bin:/bin",
         "HOME": str(home),
+        "USER": pwd.getpwuid(os.geteuid()).pw_name,
         "TMPDIR": str(scratch),
         "LANG": "en_US.UTF-8",
         "DISABLE_AUTOUPDATER": "1",
@@ -76,10 +78,10 @@ def _managed_configuration_present(home):
 
 
 def _probe(binary, provider, model, *, scratch, timeout, usage_credits_disabled):
-    def report(reason, *, version=None, authenticated=False):
+    def report(reason, *, version=None, authenticated=False, plan=None):
         return {
-            "available": reason == "claude_max_verified", "provider": provider, "reason": reason,
-            "authenticated": authenticated, **({"cli_version": version} if version is not None else {}),
+            "available": authenticated, "provider": provider, "reason": reason,
+            "authenticated": authenticated, "plan": plan, **({"cli_version": version} if version is not None else {}),
         }
 
     if not _valid_route(provider, model):
@@ -117,10 +119,11 @@ def _probe(binary, provider, model, *, scratch, timeout, usage_credits_disabled)
     if (
         response.returncode or not isinstance(auth, dict) or auth.get("loggedIn") is not True
         or auth.get("authMethod") != "claude.ai" or auth.get("apiProvider") != "firstParty"
-        or auth.get("subscriptionType") != "max" or auth.get("apiKeySource") not in (None, "none")
+        or auth.get("subscriptionType") not in ("pro", "max") or auth.get("apiKeySource") not in (None, "none")
     ):
         return report("claude_max_login_unverified", version=version)
-    return report("claude_max_verified", version=version, authenticated=True)
+    plan = auth["subscriptionType"]
+    return report(f"claude_{plan}_verified", version=version, authenticated=True, plan=plan)
 
 
 def probe(provider, model, *, executable="claude", timeout_seconds=5, usage_credits_disabled=False):
@@ -264,4 +267,4 @@ def run(workspace, spec, *, run_id, authorized=False, executable="claude",
     except (OSError, ValueError):
         return receipt("uncertain", "review_artifact_unverified", usage=_usage(result))
     return receipt("completed", "turn_completed", result=reference, usage=_usage(result),
-                   execution_stage="review_verified")
+                   execution_stage="review_verified", observed_model=model)

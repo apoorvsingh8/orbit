@@ -31,7 +31,10 @@ def _destination(root: Path, relative: str) -> Path:
                 raise ValueError(f"case collision at {current / part}")
         current = current / part
         try:
-            mode = current.lstat().st_mode
+            metadata = current.lstat()
+            mode = metadata.st_mode
+            if getattr(metadata, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400):
+                raise ValueError(f"obstructed install path {current}")
         except FileNotFoundError:
             continue
         expected = stat.S_ISREG if index == len(parts) - 1 else stat.S_ISDIR

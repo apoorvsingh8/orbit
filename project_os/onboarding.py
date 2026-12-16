@@ -2,38 +2,49 @@
 
 import argparse
 from contextlib import contextmanager
-import fcntl
 from hashlib import sha256
 import json
 import os
+import re
 from pathlib import Path, PurePosixPath
 from shutil import rmtree
 import sys
 from tempfile import NamedTemporaryFile, mkdtemp
 import webbrowser
 
-from .dashboard_launcher import dashboard
+from .portability import WINDOWS, display_command, file_lock, is_link, python_command
+
 
 
 PLAN_IDS = {"codex", "claude", "local", "manual", "none"}
 TOP_LEVEL = {"setup.py", "project-os", "START-HERE.md", "README.md", "AGENTS.md", "CLAUDE.md",
              "CONTEXT.md", "THIRD-PARTY-NOTICES.md", ".gitignore"}
 WORKSTREAMS = {"OS02", "OS03", "OS04", "OS05", "OS06", "OS07"}
+OPERATOR_GUIDES = {
+    "workstreams/OS02/CLAUDE-CODE.md",
+    "workstreams/OS02/LIFECYCLE.md",
+    "workstreams/OS02/PORTABILITY.md",
+    "workstreams/OS05/MEMORY-v1.md",
+}
+CHECKOUT_ONLY_GUIDES = {"docs/candidate-qa.md", "docs/live-worker-smoke.md", "docs/release-qa.md"}
 
 
 def bundle_path(value):
     """Select functional code and shipped documentation, excluding local state."""
     path = PurePosixPath(value)
     parts = path.parts
-    if (path.is_absolute() or ".." in parts or "__pycache__" in parts
+    if (path.is_absolute() or set(parts) & {"..", "__pycache__", ".git", ".scratch", ".project-os"}
             or "HANDOFF" in path.name or path.suffix in {".pyc", ".plist", ".sqlite", ".sqlite3"}):
         return False
+    if path.as_posix() in OPERATOR_GUIDES:
+        return True
     if len(parts) == 1:
         return path.name in TOP_LEVEL
     if parts[0] == "project_os":
         return len(parts) == 2 and path.suffix == ".py"
     if parts[0] in {"docs", "examples"}:
-        return (not any(part.startswith(".") for part in parts[1:])
+        return (path.as_posix() not in CHECKOUT_ONLY_GUIDES
+                and not any(part.startswith(".") for part in parts[1:])
                 and not path.name.endswith((".local.json", ".local.yaml", ".local.yml"))
                 and path.suffix in {".md", ".yml", ".json", ".py", ".csv", ".example"})
     if parts[:3] == (".claude", "skills", "project-orchestrator"):
@@ -50,7 +61,8 @@ def atomic_write(path, data, mode):
     with NamedTemporaryFile(dir=path.parent, prefix=".setup-", delete=False) as stream:
         temp = Path(stream.name)
         try:
-            os.fchmod(stream.fileno(), mode)
+            if hasattr(os, "fchmod"):
+                os.fchmod(stream.fileno(), mode)
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
@@ -61,13 +73,13 @@ def atomic_write(path, data, mode):
 
 
 def managed_directory(path):
-    if path.is_symlink():
+    if is_link(path):
         raise ValueError(f"Setup state cannot be a symlink: {path}")
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     if not path.is_dir():
         raise ValueError(f"Expected a directory: {path}")
     stat = path.stat()
-    if stat.st_uid != os.getuid() or stat.st_mode & 0o022:
+    if hasattr(os, "getuid") and (stat.st_uid != os.getuid() or stat.st_mode & 0o022):
         raise ValueError(f"Setup state must be owned and writable only by this user: {path}")
     return path
 
@@ -79,16 +91,12 @@ def installation_lock(install_dir):
     if marker.is_symlink() or (not marker.exists()
                                and any(path.name != "setup.lock" for path in install_dir.iterdir())):
         raise ValueError("Choose an empty or existing Project OS installation directory")
-    lock = install_dir / "setup.lock"
-    fd = os.open(lock, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+    with file_lock(install_dir / "setup.lock"):
         yield
-    finally:
-        os.close(fd)
 
 
 def payload(source):
+    source = source.resolve(strict=True)
     selected = {}
     for prefix in ("project_os", "workstreams", "docs", "examples", ".claude"):
         for path in (source / prefix).rglob("*"):
@@ -112,7 +120,22 @@ def payload(source):
     return selected, digest
 
 
+def check_release(target, digest):
+    if not target.is_dir() or target.resolve(strict=True) != target:
+        raise ValueError("Release path is unsafe or missing")
+    recorded, actual = payload(target)
+    present = set()
+    for path in target.rglob("*"):
+        if path.is_symlink() or (not path.is_dir() and not path.is_file()):
+            raise ValueError("Release contains an unsafe entry")
+        if path.is_file():
+            present.add(path.relative_to(target).as_posix())
+    if actual != digest or present != recorded.keys():
+        raise ValueError("Release contents differ from the recorded checksum")
+
+
 def install(source, install_dir):
+    install_dir = install_dir.resolve(strict=True)
     files, digest = payload(source)
     marker = install_dir / "installation.json"
     if marker.is_symlink():
@@ -140,8 +163,8 @@ def install(source, install_dir):
         finally:
             if stage.exists():
                 rmtree(stage)
-    elif not target.is_dir() or payload(target)[1] != digest:
-        raise ValueError("The installed release has changed. Choose a new installation directory.")
+    else:
+        check_release(target, digest)
     current_file = install_dir / "current"
     current = None
     if current_file.exists() and not current_file.is_symlink():
@@ -169,6 +192,35 @@ runpy.run_module("project_os", run_name="__main__", alter_sys=True)
     return target, current != digest
 
 
+def verify_release(install_dir, release=None):
+    install_dir = install_dir.resolve(strict=True)
+    marker = install_dir / "installation.json"
+    pointer = install_dir / "current"
+    if any(path.is_symlink() or not path.is_file() for path in (marker, pointer)):
+        raise ValueError("Missing or unsafe installation record")
+    if json.loads(marker.read_text(encoding="utf-8")) != {"schema_version": 1, "toolkit": "project-os"}:
+        raise ValueError("The directory belongs to another installation")
+    chosen = pointer.read_text(encoding="ascii").strip() if release is None else release
+    if not isinstance(chosen, str) or not re.fullmatch(r"[0-9a-f]{64}", chosen):
+        raise ValueError("Expected an exact release SHA-256")
+    target = install_dir / "releases" / chosen
+    check_release(target, chosen)
+    return chosen
+
+
+def installation_action(install_dir, action, release=None):
+    if action == "verify":
+        return {"release": verify_release(install_dir, release), "status": "verified"}
+    with installation_lock(install_dir):
+        selected = verify_release(install_dir, release)
+        pointer = install_dir / "current"
+        previous = pointer.read_text(encoding="ascii").strip()
+        if selected != previous:
+            atomic_write(pointer, (selected + "\n").encode("ascii"), 0o600)
+        return {"release": selected, "previous": previous, "status": "selected",
+                "running_processes": "unchanged"}
+
+
 def plan_ids(value):
     choices = [item.strip() for item in value.split(",")]
     if not choices or len(set(choices)) != len(choices) or not set(choices) <= PLAN_IDS:
@@ -191,13 +243,34 @@ def launcher_args(parser, default_install):
 
 
 def parse(argv, default_install):
+    if argv and argv[0] == "installation":
+        parser = argparse.ArgumentParser(prog="setup.py installation", description="Verify or select an installed release.")
+        parser.add_argument("action", choices=("verify", "rollback", "source", "check", "update"))
+        parser.add_argument("--release")
+        source = parser.add_mutually_exclusive_group()
+        source.add_argument("--directory", type=Path)
+        source.add_argument("--disable", action="store_true")
+        parser.add_argument("--sha256")
+        parser.add_argument("--install-dir", type=Path, default=default_install)
+        args = parser.parse_args(argv[1:])
+        if args.action == "rollback" and args.release is None:
+            parser.error("rollback requires --release SHA256")
+        if args.action == "source" and args.directory is None and not args.disable:
+            parser.error("source requires --directory PATH or --disable")
+        if args.action == "update" and args.sha256 is None:
+            parser.error("update requires the reviewed --sha256")
+        if ((args.directory is not None or args.disable) and args.action != "source"
+                or args.sha256 is not None and args.action != "update"
+                or args.release is not None and args.action not in {"verify", "rollback"}):
+            parser.error("This option does not apply to the selected installation command")
+        return args
     if argv and argv[0] == "plans":
         parser = argparse.ArgumentParser(prog="setup.py plans", description="Read the selected worker routes.")
         launcher_args(parser, default_install)
         return parser.parse_args(argv[1:], namespace=argparse.Namespace(action="plans"))
     if argv and argv[0] == "dashboard":
         parser = argparse.ArgumentParser(prog="setup.py dashboard", description="Manage the local dashboard.")
-        parser.add_argument("action", choices=("open", "status", "stop"))
+        parser.add_argument("action", choices=("open", "status", "stop", "foreground"))
         launcher_args(parser, default_install)
         parser.add_argument("--port", type=port_number, default=8765)
         parser.add_argument("--no-browser", action="store_true")
@@ -229,16 +302,66 @@ def agent_plans(workspace, install_dir):
                         "authorization": "separate_approval_required"}}
 
 
+def dashboard(install_dir, workspace, action, port):
+    if os.name != "posix":
+        raise ValueError("Background dashboard management requires macOS or Linux. Run the foreground dashboard.")
+    from .dashboard_launcher import dashboard as supervise_dashboard
+
+    return supervise_dashboard(install_dir, workspace, action, port)
+
+
+def _foreground_help(install_dir, workspace, port):
+    argv = python_command(install_dir / "setup.py", "dashboard", "foreground", "--workspace",
+                          workspace, "--port", str(port))
+    return {"status": "foreground_required", "command": display_command(argv)}
+
+
 def main(*, source, default_install=None, argv=None):
     requested = sys.argv[1:] if argv is None else argv
-    args = parse(requested, default_install or Path.home() / ".local" / "share" / "project-os")
+    home_install = (Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+                    if WINDOWS else Path.home() / ".local" / "share")
+    args = parse(requested, default_install or home_install / "project-os")
     try:
+        if not hasattr(args, "workspace"):
+            chosen = args.install_dir.expanduser()
+            if chosen.is_symlink() or not chosen.is_dir():
+                raise ValueError("Choose an existing installation directory")
+            from . import local_updates
+
+            installed = chosen.resolve(strict=True)
+            if args.action == "check":
+                verify_release(installed)
+                result = local_updates.check(installed, strict=True)
+            elif args.action == "update":
+                result = local_updates.install(installed, args.sha256)
+            elif args.action == "source":
+                with installation_lock(installed):
+                    verify_release(installed)
+                    record = installed / local_updates.SOURCE_FILE
+                    if record.is_symlink() or (record.exists() and not record.is_file()):
+                        raise ValueError("Unsafe local update source record")
+                    if args.disable:
+                        record.unlink(missing_ok=True)
+                        result = {"status": "disabled"}
+                    else:
+                        directory = args.directory.expanduser()
+                        if directory.is_symlink():
+                            raise ValueError("The update source directory cannot be a symlink")
+                        directory = directory.resolve(strict=True)
+                        local_updates.manifest(directory)
+                        atomic_write(record, json.dumps({"schema_version": 1, "directory": str(directory)})
+                                     .encode("utf-8"), 0o600)
+                        result = {"status": "configured"}
+            else:
+                result = installation_action(installed, args.action, args.release)
+            print(json.dumps(result, indent=2, sort_keys=True))
+            return 0
         requested_workspace = args.workspace.expanduser()
-        if requested_workspace.is_symlink():
+        if is_link(requested_workspace):
             raise ValueError("The workspace directory cannot be a symlink")
         workspace = requested_workspace.resolve()
         chosen = args.install_dir.expanduser().absolute()
-        if chosen.is_symlink():
+        if is_link(chosen):
             raise ValueError("The installation directory cannot be a symlink")
         install_dir = chosen.resolve()
         home = Path.home().resolve()
@@ -268,6 +391,12 @@ def main(*, source, default_install=None, argv=None):
                     raise ValueError("The preferred worker must be one of the selected plans")
 
         action = getattr(args, "action", None)
+        if action == "foreground":
+            verify_release(install_dir)
+            from .dashboard import serve
+
+            serve(workspace, args.port, settings_writes=True)
+            return 0
         if action == "plans":
             print(json.dumps(agent_plans(workspace, install_dir), indent=2, sort_keys=True))
             return 0
@@ -278,9 +407,19 @@ def main(*, source, default_install=None, argv=None):
             if hasattr(args, "action"):
                 if args.action == "open" and not (install_dir / "current").is_file():
                     raise ValueError("Run Project OS setup for this workspace first")
-                result = dashboard(install_dir, workspace, args.action, args.port)
+                if WINDOWS:
+                    if args.action != "open":
+                        raise ValueError("Manage a Windows foreground dashboard from its terminal")
+                    result = _foreground_help(install_dir, workspace, args.port)
+                else:
+                    result = dashboard(install_dir, workspace, args.action, args.port)
             else:
-                target, changed = install(source, install_dir)
+                pointer = install_dir / "current"
+                if pointer.exists() or pointer.is_symlink():
+                    target = install_dir / "releases" / verify_release(install_dir)
+                    changed = False
+                else:
+                    target, changed = install(source, install_dir)
                 prepared = onboard_workspace.prepare_workspace(workspace, project_id=args.project_id, toolkit=target)
                 existing = plan_settings.load(workspace)
                 if args.plans is not None or args.preferred_worker is not None:
@@ -294,7 +433,12 @@ def main(*, source, default_install=None, argv=None):
                           "release": target.name, "installation_changed": changed, "project": prepared,
                           "settings": settings, "skills": skills, "dashboard": {"status": "not_started"}}
                 if not args.no_launch:
-                    result["dashboard"] = dashboard(install_dir, workspace, "open", args.port)
+                    result["dashboard"] = (_foreground_help(install_dir, workspace, args.port) if WINDOWS
+                                           else dashboard(install_dir, workspace, "open", args.port))
+        from . import local_updates
+
+        if action in {None, "open", "status"}:
+            result["update"] = local_updates.check(install_dir)
         opened = result.get("dashboard", result)
         if (not args.no_browser and getattr(args, "action", "open") == "open" and opened.get("url")):
             try:
@@ -306,3 +450,10 @@ def main(*, source, default_install=None, argv=None):
     except (OSError, TypeError, ValueError, RuntimeError) as error:
         print(f"project-os setup: {error}", file=sys.stderr)
         return 1
+
+
+def handle(root, action, payload):
+    """Expose workspace lifecycle actions from the installed command router."""
+    from .lifecycle import handle as lifecycle_handle
+
+    return lifecycle_handle(root, action, payload)

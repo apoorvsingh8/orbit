@@ -50,6 +50,9 @@ else:
         print(json.dumps({'type': 'turn.completed'}))
     else:
         print(json.dumps({'type': 'turn.started'}))
+        if instruction == 'rerouted':
+            print(json.dumps({'type': 'item.completed', 'item': {
+                'type': 'error', 'message': 'model rerouted: requested -> alternate (PRIVATE)'}}))
         print(json.dumps({'type': 'item.completed', 'item': {'type': 'agent_message', 'text': instruction}}))
         print(json.dumps({'type': 'turn.completed', 'usage': {'input_tokens': 5, 'output_tokens': 3}}))
 """
@@ -106,6 +109,23 @@ class CliAdapterTests(unittest.TestCase):
         self.assertEqual(retry["reason"], "dispatch_intent_already_exists")
         self.assertEqual((self.workspace / "launches").read_text().splitlines(), ["launch"])
 
+    @unittest.skipUnless(Path("/usr/bin/sandbox-exec").is_file(), "requires the macOS isolation backend")
+    def test_isolated_subscription_home_excludes_host_skills(self):
+        home, scratch = (self.workspace / name for name in ("host-home", "scratch"))
+        (home / ".codex").mkdir(parents=True)
+        scratch.mkdir()
+        auth = home / ".codex/auth.json"
+        auth.touch()
+        environment = cli_adapter._env(home, "codex-subscription")
+        with patch.object(Path, "home", return_value=home):
+            wrapper = cli_adapter._isolated_subscription(scratch, environment)
+        self.assertIsNotNone(wrapper)
+        self.assertEqual(Path(environment["HOME"]), scratch)
+        runtime = Path(environment["CODEX_HOME"])
+        self.assertEqual(runtime / "auth.json", scratch / "codex-home/auth.json")
+        self.assertEqual((runtime / "auth.json").readlink(), auth)
+        self.assertFalse((Path(environment["HOME"]) / ".agents").exists())
+
     def test_api_key_status_and_invalid_provider_block_before_intent(self):
         self.login.write_text("Logged in using an API key", encoding="utf-8")
         result = self.execute()
@@ -132,6 +152,15 @@ class CliAdapterTests(unittest.TestCase):
                 self.assertEqual(self.execute(run_id=instruction)["reason"],
                                  "dispatch_intent_already_exists")
         self.assertEqual((self.workspace / "launches").read_text().splitlines(), ["launch"] * 3)
+
+    def test_server_reported_model_reroute_never_publishes_candidate(self):
+        self.request["instruction"] = "rerouted"
+        result = self.execute()
+        self.assertEqual((result["status"], result["reason"]), ("uncertain", "codex_model_rerouted"))
+        self.assertNotIn("alternate", json.dumps(result))
+        self.assertNotIn("PRIVATE", json.dumps(result))
+        self.assertFalse(list(self.workspace.glob("codex-review-*")))
+        self.assertEqual(self.execute()["reason"], "dispatch_intent_already_exists")
 
     def test_provider_failure_reports_cli_turn_without_exposing_message(self):
         self.request["instruction"] = "transport"

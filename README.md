@@ -32,25 +32,38 @@ python3 setup.py --workspace "/absolute/project folder" --plans none
 
 [Start here](START-HERE.md) · [Install, reopen, and update](docs/onboarding.md) · [CLI quickstart](docs/quickstart.md)
 
-## v0.5 development preview
+## Run a project from the console
+
+1. Open the URL shown by setup, select the workspace, and enter your goal. Review the proposed deliverables, dependencies, and acceptance checks. You can revise the proposal before approving its exact version.
+2. Start with the offline fixture route to try the workflow without an account. For provider-backed work, select the exact registered worker and model, set an execution budget, and approve the requested job scopes. The command console keeps plan approval and execution authorization separate.
+3. Run the approved work and verify its candidate. Open the artifact from the verified result. If a run stops after dispatch and its outcome is uncertain, inspect the run and its receipts before requesting another execution.
+
+The browser, CLI, and coding agent use the same [versioned commands](docs/commands-v1.md). Saved setup preferences guide worker selection. Execution starts only after the relevant approvals and resource checks pass.
+
+## Runtime and provider availability
 
 The Desktop sync view reports two signals with separate timestamps and freshness.
 
 - **Persisted chat activity** uses the source-reported update time for registered thread IDs. Each accepted read has its own observation time. An unchanged source timestamp can have a fresh read. Failed and partial polls preserve the last accepted observations for missing threads, which age normally.
 - **Desktop runtime observations** report observed state and attention from their recorded source. Stale samples and samples marked `notLoaded` stay visible outside the current attention count. Persisted update times and historical turn outcomes carry no live Desktop status.
 
-The local Codex App Server activity reader is opt-in and requires a compatible installed Codex CLI and a supported runtime with appropriate local permissions. It reads metadata without inference. The v0.5 unattended persisted-activity release gate and the separate native Desktop status gate remain open. Continuous observation depends on the configured source, supported host access, and fresh coverage of all registered threads.
+The local Codex App Server activity reader is opt-in and requires a compatible installed Codex CLI and a supported runtime with appropriate local permissions. It reads metadata without inference. Unattended persisted activity and native Desktop status have separate release gates. Continuous observation depends on the configured source, supported host access, and fresh coverage of all registered threads.
 
-The service defaults to monitor-only with zero execution budgets. Running a worker requires execute mode, a supported provider, an unexpired approval, and sufficient workspace resources. Setup and the quickstart leave provider configuration to the operator. Codex and supported local model routes remain available. The Claude Code route uses an existing first-party Claude Max login through the locally installed CLI.
+The service defaults to monitor-only with zero execution budgets. Running a worker requires execute mode, a supported provider, an unexpired approval, and sufficient workspace resources. Setup and the quickstart leave provider configuration to the operator. Codex and supported local model routes remain available. The Claude Code route uses an existing first-party Claude Pro or Max login through the locally installed CLI.
 
 ## Documentation
+
+- Use the [shared command console](docs/commands-v1.md) to draft a goal, review and approve the exact plan, authorize scoped jobs, and verify artifacts from the installed dashboard, CLI, or coding agent. The default mode proposes work and carries zero execution budget.
+- See the [integration status](docs/roadmap-status.md) for tested workflows and outstanding gates.
 
 - Start with the [quickstart](docs/quickstart.md).
 - Read about durable state, claims, and evidence in [architecture](docs/architecture.md).
 - Find service, recovery, and telemetry procedures in [operations](docs/operations.md).
+- Run an individually approved bundled MCP or plugin tool with the [scoped tool commands](docs/scoped-tools.md).
+- Set up a separate [read-only mobile monitor](docs/remote-monitor.md) on a private network.
 - Configure policies, acceptance checks, and repairs in [missions](docs/missions.md).
 - Set up the [Claude Code provider](docs/claude-code.md) and optional [workspace-local hook monitoring](docs/claude-monitoring.md).
 - Browse small starting points in [examples](examples/).
-- Run the offline suite with `sh scripts/test-offline.sh`. The [GitHub Actions example](docs/ci-example.yml) is an inactive reference configuration.
+- Run the offline suite from the checkout with `sh scripts/test-offline.sh`. See the [platform guide](workstreams/OS02/PORTABILITY.md) for the narrower Windows foreground workflow and the native test matrix.
 
 Bundled material and its applicable terms are listed in [third-party notices](THIRD-PARTY-NOTICES.md).

@@ -10,10 +10,10 @@ import re
 import shlex
 import stat
 import subprocess
-import sys
 import tempfile
 
 from .model import identifier
+from .portability import WINDOWS, is_link, python_command
 
 
 TOOLKIT = Path(__file__).resolve().parents[1]
@@ -29,7 +29,7 @@ class WorkspaceSetupError(ValueError):
 
 def _selection(root: str | Path, toolkit: str | Path | None) -> tuple[Path, Path]:
     requested = Path(root).expanduser()
-    if requested.is_symlink():
+    if is_link(requested):
         raise WorkspaceSetupError("the workspace root cannot be a symlink")
     workspace = requested.resolve()
     installed = Path(toolkit or TOOLKIT).expanduser().resolve(strict=True)
@@ -65,14 +65,14 @@ def _directory(root: Path, relative: Path) -> Path:
             mode = current.lstat().st_mode
         except FileNotFoundError:
             continue
-        if not stat.S_ISDIR(mode):
+        if not stat.S_ISDIR(mode) or is_link(current):
             raise WorkspaceSetupError(f"obstructed workspace directory: {current}")
     return current
 
 
 def _json_command(script: Path, *args: str) -> dict:
     try:
-        completed = subprocess.run([sys.executable, "-B", str(script), *args], cwd=script.parent,
+        completed = subprocess.run(python_command(script, *args), cwd=script.parent,
                                    capture_output=True, text=True, encoding="utf-8", timeout=60)
     except subprocess.TimeoutExpired as exc:
         raise WorkspaceSetupError(f"{script.name} did not finish within 60 seconds. Rerun setup to resume.") from exc
@@ -144,12 +144,35 @@ Plan settings do not grant account access, choose a model, approve work, or enab
 Confirm the exact provider, model, scope, and approval through the normal Project OS workflow
 before starting a worker. Use monitor mode when no worker route has been agreed.
 """.encode("utf-8")
+    if WINDOWS:
+        # Generated routing remains Markdown. Use the installed Python
+        # launcher and a PowerShell block instead of POSIX variable syntax.
+        def quote(value):
+            return "'" + str(value).replace("'", "''") + "'"
+
+        commands = [
+            f'python {quote(launcher)} --root {quote(workspace)} resume',
+            f'python {quote(launcher)} --root {quote(workspace)} monitor',
+        ]
+        if plan_command:
+            commands.append(f'python {quote(setup)} plans --workspace {quote(workspace)} '
+                            f'--install-dir {quote(launcher.parent)}')
+        current = content.decode("utf-8")
+        current = current.replace('PROJECT_OS_CLI="$project_os_cli"', 'PROJECT_OS_CLI to the installed launcher')
+        current = current.replace('PROJECT_OS="$project_os_cli"', 'PROJECT_OS to the installed launcher')
+        fence = chr(96) * 3
+        start = current.index(fence + "sh")
+        end = current.index(fence, start + len(fence))
+        content = (current[:start] + fence + "powershell\n" + "\n".join(commands) + "\n"
+                   + current[end:]).encode("utf-8")
+
     if not os.path.lexists(path):
         with tempfile.NamedTemporaryFile(dir=workspace, prefix=".setup-routing-", delete=False) as staged:
             temporary = Path(staged.name)
             try:
                 staged.write(content)
                 staged.flush()
+                staged.close()
                 try:
                     os.link(temporary, path)
                 except FileExistsError:
@@ -159,7 +182,7 @@ before starting a worker. Use monitor mode when no worker route has been agreed.
             finally:
                 temporary.unlink(missing_ok=True)
     mode = path.lstat().st_mode
-    if stat.S_ISREG(mode) and path.read_bytes() == content:
+    if not is_link(path) and stat.S_ISREG(mode) and path.read_bytes() == content:
         return {"path": str(path), "status": "present"}
     return {"path": str(path), "status": "preserved", "reason": "existing routing file"}
 
@@ -202,7 +225,7 @@ def _codex(installed: Path, workspace: Path) -> dict:
     skill = _directory(workspace, CODEX_SKILL)
     entry = skill / "SKILL.md"
     if skill.is_dir() and any(skill.iterdir()):
-        if entry.is_symlink() or (entry.exists() and not entry.is_file()):
+        if is_link(entry) or (entry.exists() and not entry.is_file()):
             raise WorkspaceSetupError(f"obstructed skill entry: {entry}")
         source = installed / "workstreams/OS02/project-orchestrator/SKILL.md"
         matching = entry.is_file() and entry.read_bytes() == source.read_bytes()

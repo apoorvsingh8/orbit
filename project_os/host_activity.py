@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
-import fcntl
+import os
 from pathlib import Path
 from uuid import uuid4
 
@@ -118,6 +118,9 @@ def _merge(previous, samples, registered, sampled_at):
 
 @contextmanager
 def _writer(journal):
+    require(os.name == "posix", "Host activity polling requires a POSIX host")
+    import fcntl
+
     journal.prepare()
     path = safe_path(journal.path / "host-activity.lock")
     with path.open("a", encoding="utf-8") as stream:
@@ -127,6 +130,9 @@ def _writer(journal):
 
 @contextmanager
 def running(journal):
+    require(os.name == "posix", "Background monitoring requires a POSIX host")
+    import fcntl
+
     run_id = uuid4().hex
     with safe_path(journal.path / RUN_FILE).open("a+", encoding="utf-8") as stream:
         fcntl.flock(stream, fcntl.LOCK_EX)
@@ -138,8 +144,10 @@ def running(journal):
 
 
 def _run_active(journal, run_id):
-    if run_id is None:
+    if run_id is None or os.name != "posix":
         return False
+    import fcntl
+
     path = safe_path(journal.path / RUN_FILE)
     try:
         with path.open(encoding="utf-8") as stream:

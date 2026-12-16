@@ -5,6 +5,7 @@ import os
 import shutil
 import stat
 
+from .portability import WINDOWS, is_link
 from .model import require
 from .providers import CLAUDE_SUBSCRIPTION, CODEX_SUBSCRIPTION
 from .service_store import read, replace, safe_path
@@ -62,6 +63,15 @@ def load(root):
 
 
 def _skill_status(root, plan):
+    if WINDOWS:
+        entry = root
+        for part in (_SKILL_HOST_DIRS[plan], "skills", "project-orchestrator", "SKILL.md"):
+            entry /= part
+            if is_link(entry):
+                return "unknown"
+            if not entry.exists():
+                return "missing"
+        return "present" if entry.is_file() else "unknown"
     flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
     try:
         with ExitStack() as opened:

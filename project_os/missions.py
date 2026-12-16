@@ -5,6 +5,7 @@ from pathlib import Path, PurePosixPath
 
 from workstreams.OS03.mission_plan import plan_mission, verify_candidate
 from workstreams.OS04.mission_worker import plan_assignments
+from workstreams.OS05 import worker_context
 from workstreams.OS06.remediation import attempt_id, evaluate_remediation
 from workstreams.OS07.ledger import LedgerRejected, spec_digest, worker_provider
 from workstreams.OS07.mission_policy import (
@@ -19,7 +20,7 @@ from .service_store import ServiceJournal, read, replace, safe_path, specificati
 
 
 POLICY_FIELDS = {"schema_version", "provider", "model", "timeout_seconds", "estimate", "max_repairs"}
-OPTIONAL = {"agent", "eligible_agents", "capabilities", "artifact", "acceptance", "deliverables"}
+OPTIONAL = {"agent", "eligible_agents", "capabilities", "artifact", "acceptance", "deliverables", "memory_context"}
 
 
 def mission_path(journal, kind, identity):
@@ -82,6 +83,10 @@ def compile_plan(payload, state):
         for identity in selected:
             job = pending.pop(identity)
             ordered.append({**job, "agent": worker(state, payload, job["artifact"]), "checks": job["check_ids"]})
+    opted_in = worker_context.descriptors(payload.get("memory_context", {}), (job["artifact"] for job in ordered))
+    for job in ordered:
+        if job["artifact"] in opted_in:
+            job["memory_context"] = opted_in[job["artifact"]]
     plan = {**payload, "graph": graph, "jobs": ordered}
     for job in ordered:
         authorize_worker(plan, job["id"], state, job["agent"])
@@ -348,6 +353,34 @@ def candidate_queue(journal, record, job, operation):
     journal.store.transact(inspect=enqueue)
 
 
+def with_worker_memory(journal, state, row, invocation):
+    """Recheck the frozen mission and exact live claim at the provider boundary."""
+    provenance = row["mission"]
+    record = read(mission_path(journal, "missions", provenance["mission"]), None)
+    require(record is not None, "Mission record is missing")
+    plan = record["plan"]
+    job = next((item for item in plan["jobs"] if item["id"] == provenance["job"]), None)
+    require(job is not None, "Mission memory job is missing")
+    require("memory_context" in job and record["digest"] == provenance["plan_digest"],
+            "Mission memory approval changed")
+    check_approval(plan, record, project_id=state["project"]["id"], mode="execute", now=utc_now())
+    task = get_task(state, job_task(plan, job))
+    assignment = task.get("assignment") or {}
+    require(task["status"] == "assigned" and assignment.get("claim") == invocation["claim"]
+            and invocation["task"] == task["id"]
+            and assignment.get("agent") == job["agent"]
+            and assignment.get("mission") == {"id": plan["id"], "digest": record["digest"], "job": job["id"]}
+            and invocation["provider"] == plan["provider"] and invocation["model"] == plan["model"]
+            and invocation.get("_mission_artifact") == job["artifact"], "Mission memory claim changed")
+    authorize_worker(plan, job["id"], state, job["agent"])
+    rendered = worker_context.prepare_workflow(
+        journal.store.root, invocation["instruction"], job["memory_context"],
+        workflow="mission", plan_id=plan["id"], artifact=job["artifact"],
+        agent_id=job["agent"], task=task["id"],
+    )
+    return {**invocation, "instruction": rendered}
+
+
 def dispatch(journal, state, items, row, config, backend, run_id):
     from .service import result_bytes
     import json
@@ -384,7 +417,14 @@ def dispatch(journal, state, items, row, config, backend, run_id):
         codes = [f"{check['id']}: {check['code']}" for check in failed["checks"] if check["status"] == "fail"]
         instruction += "\n\nCorrect the previous candidate. Failed checks: " + "; ".join(codes)
     require(len(instruction.encode("utf-8")) <= 32768, "Mission prompt exceeds the adapter limit")
-    return ledger[row["id"]], {**row["spec"], "instruction": instruction, "_mission_artifact": job["artifact"]}
+    invocation = {**row["spec"], "instruction": instruction, "_mission_artifact": job["artifact"]}
+    if "memory_context" in job:
+        try:
+            with_worker_memory(journal, state, row, invocation)
+            invocation["_workflow_memory"] = True
+        except worker_context.MemoryContextRejected:
+            raise LedgerRejected("memory_context_rejected") from None
+    return ledger[row["id"]], invocation
 
 
 def verify_attempt(journal, record, job, row):
