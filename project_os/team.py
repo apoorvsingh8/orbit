@@ -4,23 +4,43 @@ from hashlib import sha256
 import json
 import os
 import sys
+import re
 import time
 
-from workstreams.OS04 import claude_adapter, cli_adapter
 from workstreams.OS07.ledger import spec_digest
-from . import governance, sessions
+from . import governance, sessions, team_policy
 from .model import get_task, identifier, overlap, ready, require
 from .portability import file_lock
 from .service_store import ServiceJournal, safe_path
 from .store import Store
 
 ESTIMATE = {"cost_microusd": 0, "slots": 1, "tokens": 20000, "wall_seconds": 120}
-MAX_PARALLEL = 4
+# The host agent can supply a semantic role. Infer one for plain briefs.
+SPECIALTIES = {
+    "research": ("research|investigate|compare|explore", "Analyze supplied evidence, distinguish unknowns and suggest next checks."),
+    "review": ("review|audit|critique", "Independently review the supplied material for concrete defects and risks."),
+    "test": ("test|tests|qa|regression|verify", "Design independent checks including failure and boundary cases."),
+    "design": ("design|prototype|ux|wireframe", "Propose interaction details, states and accessibility considerations."),
+    "documentation": ("document|docs|guide|readme", "Write clear, verifiable documentation for the intended audience."),
+    "build": ("build|implement|fix|create|refactor", "Produce a focused implementation candidate for integration."),
+}
+
+
+def role_for(task, brief):
+    for source in [*task.get("capabilities", []), task["title"], task["id"], brief]:
+        matches = [(m.start(), role) for role, (words, _) in SPECIALTIES.items()
+                   if (m := re.search(r"\b(" + words + r")\b", source.lower().replace("_", " ")))]
+        if matches:
+            return min(matches)[1]
+    return "build"
 
 
 def arguments(commands):
     parser = commands.add_parser("team", help="Preview or run independent tasks as native worker sessions")
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--auto", action="store_true", help="Schedule and follow work authorized during setup")
+    group.add_argument("--status", action="store_true", help="Show workspace permission and worker progress")
+    group.add_argument("--disable", action="store_true", help="Revoke future automatic batches")
     group.add_argument("--approve", metavar="DIGEST", help="Authorize the exact preview supplied on stdin")
     group.add_argument("--watch", nargs="+", metavar="SESSION", help="Monitor selected sessions to settlement")
     group.add_argument("--initialize", action="store_true", help="Opt a new workspace into approved subscription turns")
@@ -29,7 +49,7 @@ def arguments(commands):
     parser.add_argument("--results", action="store_true", help="Include verified candidate text when watching")
 
 
-def initialize(root, claude):
+def initialize(root, claude, turns=team_policy.DEFAULT_TURNS):
     """Explicit local opt-in only. Never replace an operator's policy or config."""
     journal = ServiceJournal(root)
     journal.prepare()
@@ -41,7 +61,7 @@ def initialize(root, claude):
         require(state["policy"]["revision"] == 0 and not state["grants"] and not config.exists(),
                 "Existing policy or service configuration must be reviewed separately")
         policy = governance._policy(state, now, {"mode": "approved", "tools": ["session-turn"],
-                    "max_dispatches": 4, "limits": {k: v * 4 for k, v in ESTIMATE.items()}})
+                    "max_dispatches": turns, "limits": {k: v * turns for k, v in ESTIMATE.items()}})
         with os.fdopen(os.open(config, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as out:
             json.dump(settings, out)
         return policy
@@ -55,13 +75,17 @@ def session_id(task):
 def activity(root, state):
     rows = {row["id"]: row for row in sessions.handle(root, "sessions.list", {})["items"]}
     return {task: {"session": row["id"], "provider": row["provider"], "runtime": row["status"],
+                   "role": row["turns"][0]["id"].removeprefix("role-"),
                    "turn": row["turns"][-1]["status"], "freshness": row["freshness"]}
             for task in state["tasks"] if (row := rows.get(session_id(task))) and row["managed"]
             and row["worker"] == row["id"]}
 
 
-def select(state, existing, keys):
+def select(state, existing, keys, capacity=None):
     active = {key for key, row in existing.items() if row["turn"] in ("queued", "dispatching", "uncertain")}
+    width = max(0, team_policy.host_slots() - len(active))
+    if capacity is not None:
+        width = min(width, capacity)
     busy = [s for t in state["tasks"].values() if t["status"] == "assigned" for s in t["scopes"]]
     busy.extend(scope for key in active for scope in state["tasks"][key]["scopes"])
     selected, skipped = [], {}
@@ -74,7 +98,7 @@ def select(state, existing, keys):
             skipped[key] = "Task is claimed, settled or waiting on dependencies"
         elif any(overlap(a, b) for a in task["scopes"] for b in busy):
             skipped[key] = "Overlapping scope"
-        elif len(selected) + len(active) >= MAX_PARALLEL:
+        elif len(selected) >= width:
             skipped[key] = "Next batch"
         else:
             selected.append(key)
@@ -83,42 +107,57 @@ def select(state, existing, keys):
 
 
 def preview(root, request):
-    require(isinstance(request, dict) and set(request) == {"routes", "tasks"}, "Provide routes and tasks")
+    require(isinstance(request, dict) and set(request) in ({"routes", "tasks"}, {"routes", "tasks", "roles"}), "Provide routes and tasks")
     routes, tasks = request["routes"], request["tasks"]
-    require(isinstance(routes, dict) and routes and set(routes) <= {"codex", "claude"}, "Choose codex or claude")
+    team_policy.validate(routes)
     require(isinstance(tasks, dict) and 1 <= len(tasks) <= 64, "Supply task IDs and bounded briefs")
+    roles = request.get("roles", {})
+    require(isinstance(roles, dict) and roles.keys() <= tasks.keys() and
+            all(isinstance(r, str) and r in SPECIALTIES for r in roles.values()), "Unknown task or role")
     for key, brief in tasks.items():
         identifier(key)
         require(isinstance(brief, str) and brief.strip() and len(brief.encode()) <= 12000 and "\0" not in brief,
                 "Each task needs a non-empty brief up to 12000 bytes")
     providers = sorted(routes)
-    for provider, model in routes.items():
-        check = claude_adapter._valid_route if provider == "claude" else cli_adapter._configuration
-        require(isinstance(model, str) and check(provider + "-subscription", model), "Specify an exact model")
     store = Store(root)
     state, _ = store.transact()
     authority = governance._read(root)
     config = ServiceJournal(root).config()
     existing = activity(root, state)
-    selected, skipped = select(state, existing, tasks)
+    budget = remaining(root, authority)
+    selected, skipped = select(state, existing, tasks, budget if authority["policy"]["revision"] else None)
     jobs = []
     for key in selected:
         task = state["tasks"][key]
         brief = tasks[key]
         sid = session_id(key)
         provider = providers[len(jobs) % len(providers)]
-        jobs.append({"id": sid, "task": key, "scopes": task["scopes"], "instruction": brief,
-                         "worker": sid, "provider": provider + "-subscription", "model": routes[provider],
-                         "estimate": ESTIMATE})
+        role = roles.get(key) or role_for(task, brief)
+        instruction = f"Role: {role}. {SPECIALTIES[role][1]} Follow the requested output format.\n{brief}"
+        require(len(instruction.encode()) <= 12000, "Shorten the brief to leave room for role instructions")
+        jobs.append({"id": sid, "task": key, "scopes": task["scopes"], "instruction": instruction,
+                     "role": role, "turn_id": "role-" + role,
+                     "worker": sid, "provider": provider + "-subscription", "model": routes[provider],
+                     "estimate": ESTIMATE})
     plan = {"workspace": authority["workspace"], "project": state["project"]["id"], "jobs": jobs,
             "policy_revision": authority["policy"]["revision"], "config": config}
-    return {**plan, "digest": spec_digest(plan), "skipped": skipped, "parallel": len(jobs) > 1}
+    return {**plan, "remaining": budget, "digest": spec_digest(plan), "skipped": skipped, "parallel": len(jobs) > 1}
 
 
-def launch(root, request, digest):
+def remaining(root, authority):
+    usage = governance._usage(authority, items=ServiceJournal(root).replay()[1])
+    policy = authority["policy"]
+    return max(0, min(policy["max_dispatches"] - len(authority["runs"]),
+                      *((policy["limits"][k] - usage["used"][k] - usage["reserved"][k]) // v
+                        for k, v in ESTIMATE.items() if v)))
+
+
+def launch(root, request, digest, automatic=False):
     journal = ServiceJournal(root)
     journal.prepare()
     with file_lock(journal.path / "team.lock"):
+        if automatic:
+            require(team_policy.status(root).get("routes") == request["routes"], "Automatic permission changed")
         plan = preview(root, request)
         require(plan["digest"] == digest and plan["jobs"], "Team plan changed or empty. Preview again")
         authority = governance._read(root)
@@ -141,10 +180,10 @@ def launch(root, request, digest):
                 journal.store.transact(lambda _: ("agent.registered", agent))
             else:
                 require(current == agent, "Worker ID already registered with different permissions")
-            body = {k: v for k, v in job.items() if k not in ("task", "scopes")}
+            body = {k: v for k, v in job.items() if k not in ("task", "scopes", "role")}
             spec = sessions.handle(root, "sessions.preview", {"operation": "start", **body})
             grant = governance.handle(root, "governance.request", {"id": job["id"], "scope": spec["scope"],
-                                                                   "estimate": ESTIMATE})
+                                                               "estimate": ESTIMATE})
             require(grant["status"] in {"pending", "approved"}, "Review the existing grant before retrying")
             prepared.append((body, grant))
         expires = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat().replace("+00:00", "Z")
@@ -159,7 +198,7 @@ def launch(root, request, digest):
 
 
 def watch(root, ids, results=False, timeout=150):
-    require(1 <= len(ids) <= MAX_PARALLEL, "Watch one batch at a time")
+    require(ids and len(set(ids)) == len(ids), "Choose distinct session IDs")
     end = time.monotonic() + timeout
     previous = None
     while True:
@@ -180,11 +219,44 @@ def watch(root, ids, results=False, timeout=150):
     return response
 
 
+def automatic(root, request, results=False):
+    require(isinstance(request, dict) and set(request) in ({"tasks"}, {"tasks", "roles"}),
+            "Automatic runs accept task briefs and optional roles only")
+    permission = team_policy.status(root)
+    require(permission["enabled"], "Choose automatic workers during setup before using --auto")
+    request = {**request, "routes": permission["routes"]}
+    batches = []
+    while True:
+        plan = preview(root, request)
+        if not plan["jobs"]:
+            if not batches and not plan["remaining"]:
+                raise ValueError("Insufficient workspace capacity for another turn")
+            break
+        batch = launch(root, request, plan["digest"], automatic=True)
+        batch["assignments"] = [{k: job[k] for k in ("task", "id", "provider", "role")} for job in plan["jobs"]]
+        print(json.dumps(batch["assignments"]), file=sys.stderr, flush=True)
+        batch["outcome"] = watch(root, batch["sessions"], results)
+        batches.append(batch)
+        if not batch["outcome"]["completed"]:
+            break
+        if "Next batch" not in plan["skipped"].values():
+            break
+    launched = {item["task"] for b in batches for item in b["assignments"]}
+    return {"batches": batches, "deferred": {k: v for k, v in plan["skipped"].items() if k not in launched},
+            "remaining": remaining(root, governance._read(root))}
+
+
 def run(args):
     require(not args.follow or args.approve, "Use --follow with --approve")
-    require(not args.results or args.watch or args.follow, "Use --results with --watch or --follow")
+    require(not args.results or args.watch or args.follow or args.auto, "Use --results with --watch or --follow")
     require(not args.claude_credits_off or args.initialize, "Use --claude-credits-off with --initialize")
     require(sys.platform == "darwin", "Native team sessions require macOS")
+    if args.disable:
+        return team_policy.disable(args.root)
+    if args.status:
+        state, _ = Store(args.root).transact()
+        return {"authorization": team_policy.status(args.root), "sessions": activity(args.root, state),
+                "remaining": remaining(args.root, governance._read(args.root))}
     if args.initialize:
         return initialize(args.root, args.claude_credits_off)
     if args.watch:
@@ -193,6 +265,8 @@ def run(args):
     raw = sys.stdin.buffer.read(1000001)
     require(len(raw) <= 1000000, "Team request too large")
     request = json.loads(raw, object_pairs_hook=_object, parse_constant=_constant)
+    if args.auto:
+        return automatic(args.root, request, args.results)
     if args.approve is None:
         return preview(args.root, request)
     launched = launch(args.root, request, args.approve)

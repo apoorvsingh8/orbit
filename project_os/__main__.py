@@ -105,6 +105,7 @@ def parser():
     approve_mission.add_argument("--expires", required=True)
     projects = command.add_parser("projects").add_subparsers(dest="action", required=True)
     projects.add_parser("list")
+    projects.add_parser("overview")
     enroll = projects.add_parser("add")
     enroll.add_argument("id")
     enroll.add_argument("path")
@@ -310,7 +311,12 @@ def run(args):
             report["team"] = workers
         available, _ = select(state, workers, state["tasks"])
         if len(available) > 1 and sys.platform == "darwin":
-            report["parallel_suggestion"] = {"tasks": available, "next": "Preview scoped briefs with team before assignment"}
+            from . import team_policy
+            from .team import role_for
+            auto = team_policy.status(args.root)["enabled"]
+            report["parallel_suggestion"] = {
+                "tasks": available, "suggested_roles": {k: role_for(state["tasks"][k], "") for k in available},
+                "next": "Submit scoped briefs to team --auto --results" if auto else "Preview scoped briefs with team before assignment"}
         return report
     state, event = store.transact(lambda current: mutation(store, current, args),
                                   creating=args.command in {"init", "adopt"})

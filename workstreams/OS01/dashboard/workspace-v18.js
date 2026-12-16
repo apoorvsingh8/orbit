@@ -4,10 +4,10 @@ const workspaceClients = new WeakMap();
 const workspaceFilters = [["all", "All threads"], ["attention", "Needs input"], ["active", "Active"],
   ["pinned", "Pinned"], ["snoozed", "Snoozed"], ["settled", "Settled"]];
 
-function workspaceStarter() {
-  const prompt = "Read this project's instructions and use its installed Orbit. Draft a workflow for [the outcome I want] and show me the plan and any decisions before starting work.";
+function workspaceStarter(prompt = "Read this project's instructions and use its installed Orbit. Draft a workflow for [the outcome I want] and show me the plan and any decisions before starting work.",
+  heading = "Start in Codex or Claude Code", label = "Copy starter prompt") {
   const panel = element("section", null, "workspace-starter");
-  const title = element("h3", "Start in Codex or Claude Code");
+  const title = element("h3", heading);
   const request = element("p", prompt, "workspace-starter-text");
   const controls = element("div", null, "workspace-actions");
   const status = element("span", null, "subtle");
@@ -18,7 +18,7 @@ function workspaceStarter() {
   manual.readOnly = true;
   manual.rows = 4;
   manual.hidden = true;
-  const copy = action("Copy starter prompt", async () => {
+  const copy = action(label, async () => {
     try {
       await navigator.clipboard.writeText(prompt);
       manual.hidden = true;
@@ -215,17 +215,48 @@ function renderAgentWorkspace(state, page) {
     const panes = element("div", null, "workspace-panes");
     sidebar.append(threadHeader, listTools, rows);
     shell.append(sidebar, panes);
-    mount.replaceChildren(attention, shell);
-    mount.parts = {state, attention, rows, panes, search, filter, shell, sidebar};
+    const overview = element("section", null, "project-summary");
+    overview.setAttribute("aria-label", "Project overview");
+    mount.replaceChildren(overview, attention, shell);
+    mount.parts = {state, overview, attention, rows, panes, search, filter, shell, sidebar};
     if (client.query || client.filter !== "all" || client.offset) queueMicrotask(() => refreshWorkspaceList(state, client.offset));
   }
   const {attention, rows, panes, search, filter, shell, sidebar} = mount.parts;
   search.disabled = !writeToken(state);
   filter.disabled = !writeToken(state);
   const narrowed = client.query || client.filter !== "all" || client.offset;
+  const tasks = list(snapshot?.tasks);
+  const sessions = v17Items(state, "sessions");
+  const sessionRows = list(sessions?.items);
+  const name = snapshot?.project?.id || state.scope || hostProject;
+  const overview = mount.parts.overview;
+  const key = JSON.stringify([name, tasks, sessions?.available, sessionRows.map(r => [r.id, r.status]), projectDirectory]);
+  if (overview.signature !== key) {
+    overview.signature = key;
+    const open = tasks.filter(t => t.status !== "completed");
+    const header = element("div", null, "workspace-section-heading");
+    header.append(element("h2", name), badge("current", (tasks.length - open.length) + " of " + tasks.length + " done"));
+    const links = element("div", null, "workspace-actions");
+    links.append(pageLink("Tasks · " + tasks.length, "#tasks", "secondary-link"),
+      pageLink(sessions?.available === false || !sessions ? "Sessions" : "Sessions · " + sessionRows.length, "#sessions", "secondary-link"),
+      pageLink("New workflow", "#orchestrator/new", "console-primary-link"),
+      pageLink("Projects · " + (1 + projectDirectory.filter(p => p.id !== hostProject).length), "#projects", "secondary-link"));
+    overview.replaceChildren(header, links);
+    const ordered = [...open, ...tasks.filter(t => t.status === "completed").reverse()];
+    for (const task of ordered.slice(0, 6)) {
+      const row = element("div", null, "project-task");
+      row.append(taskButton(task));
+      if (task.agent) row.append(element("span", task.agent, "subtle"));
+      row.append(badge(taskStatus(task)));
+      overview.append(row);
+    }
+    if (ordered.length > 6) overview.append(pageLink("View all tasks", "#tasks", "secondary-link"));
+  }
   const firstUse = !client.selected.length && !narrowed && !list(view.items).length
     && !Object.values(view.sources || {}).includes("unavailable");
+  shell.hidden = firstUse && Boolean(tasks.length || sessionRows.length || list(snapshot?.workstreams).length);
   attention.hidden = sidebar.hidden = firstUse;
+  if (shell.hidden) return;
   shell.classList.toggle("workspace-layout-empty", firstUse);
   if (!firstUse) renderWorkspaceAttention(state, attention, list(view.items));
   const source = narrowed ? client.rows : client.rows || view;

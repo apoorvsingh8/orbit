@@ -197,6 +197,10 @@ before starting a worker. Use monitor mode when no worker route has been agreed.
     return {"path": str(path), "status": "preserved", "reason": "existing routing file"}
 
 
+def default_project_id(workspace):
+    return re.sub(r"[^a-z0-9_.-]+", "-", workspace.name.lower()).strip("._-")[:80] or "project"
+
+
 def prepare_workspace(root: str | Path, *, project_id: str | None = None,
                       toolkit: str | Path | None = None) -> dict:
     """Create, adopt, or reopen a workspace through the installed toolkit launcher."""
@@ -218,7 +222,7 @@ def prepare_workspace(root: str | Path, *, project_id: str | None = None,
         mode = "existing"
     else:
         if project_id is None:
-            project_id = re.sub(r"[^a-z0-9_.-]+", "-", workspace.name.lower()).strip("._-")[:80] or "project"
+            project_id = default_project_id(workspace)
         mode = "adopt" if workspace.is_dir() and any(workspace.iterdir()) else "init"
         event = _json_command(launcher, "--root", str(workspace), mode, project_id, "--scaffold")
         data = event.get("data") or {}

@@ -31,7 +31,9 @@ class InstalledTeam(unittest.TestCase):
                 return call(install / "orbit", "--root", workspace, *args, body=body)
 
             call(source / "setup.py", "--workspace", workspace, "--install-dir", install,
-                 "--plans", "codex,claude", "--no-browser", "--no-launch")
+                 "--plans", "codex,claude", "--team-route", "codex=" + os.environ["ORBIT_TEST_CODEX_MODEL"],
+                 "--team-route", "claude=" + os.environ["ORBIT_TEST_CLAUDE_MODEL"], "--team-turns", "8",
+                 "--claude-credits-off", "--no-browser", "--no-launch")
             for host in (".claude", ".agents"):
                 skill = workspace / host / "skills/project-orchestrator/SKILL.md"
                 self.assertIn("team --approve DIGEST --follow", skill.read_text())
@@ -43,9 +45,12 @@ class InstalledTeam(unittest.TestCase):
                 request["tasks"][key] += " Return only plain Python source, no markdown."
                 cli("task", "add", key, "Arithmetic " + key, "--scope", key + ".py")
             self.assertEqual(cli("monitor")["parallel_suggestion"]["tasks"], ["a", "b"])
-            cli("team", "--initialize", "--claude-credits-off")
-            plan = cli("team", body=request)
-            batch = cli("team", "--approve", plan["digest"], "--follow", "--results", body=request)
+            self.assertTrue(cli("team", "--status")["authorization"]["enabled"])
+            try:
+                batch = cli("team", "--auto", "--results", body={"tasks": request["tasks"], "roles": {"b": "test"}})["batches"][0]
+            finally:
+                cli("team", "--disable")
+            self.assertEqual([a["role"] for a in batch["assignments"]], ["build", "test"])
             outcome = batch["outcome"]
             self.assertTrue(outcome["completed"])
             self.assertEqual(len(batch["sessions"]), 2)

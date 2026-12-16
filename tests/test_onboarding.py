@@ -55,6 +55,20 @@ class OnboardingTests(unittest.TestCase):
     def setup_project(self, *args):
         return self.run_cli(self.extraction / "setup.py", "--workspace", self.workspace, "--no-browser", *args)
 
+    def test_project_hub_keeps_work_separate(self):
+        self.setup_project("--project-id", "host", "--no-launch")
+        child = self.fixture / "other"
+        for _ in range(2):
+            self.run_cli(self.install / "setup.py", "--workspace", child, "--project-hub", self.workspace,
+                         "--no-launch", "--no-browser")
+        self.run_cli(self.install / "orbit", "--root", child, "task", "add", "one", "Child task", "--scope", "src")
+        rows = self.run_cli(self.install / "orbit", "--root", self.workspace, "projects", "overview")
+        self.assertEqual([(r["id"], r["total"]) for r in rows], [("host", 0), ("other", 1)])
+        duplicate = self.fixture / "duplicate"
+        self.run_cli(self.install / "setup.py", "--workspace", duplicate, "--project-hub", self.workspace,
+                     "--project-id", "host", "--no-launch", fail=True)
+        self.assertFalse(duplicate.exists())
+
     def test_adopt_reopen_and_route_without_the_extraction(self):
         self.workspace.mkdir()
         original = self.workspace / "AGENTS.md"

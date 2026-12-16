@@ -648,3 +648,13 @@ button[aria-disabled="true"] { opacity: .7; cursor: wait; }
   .surface-skeleton[data-layout="paired"] .skeleton-panel { min-height: 245px; }
 }
 @media (prefers-reduced-motion: reduce) { .operation-feedback { animation: none; } }
+
+#page-title:focus { outline: none; }
+.workspace-control, .project-task { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.project-summary { display:grid; gap:12px; padding:20px; border:1px solid var(--line); border-radius:16px; background:var(--surface); overflow-wrap:anywhere; }
+.project-summary h2 { margin:0; font-size:20px; }
+.project-summary .secondary-link, .project-manage { display:inline-flex; align-items:center; min-height:36px; padding:6px 12px; border-radius:10px; border:1px solid var(--line); color:var(--ink); text-decoration:none; font-size:13px; }
+.project-summary .secondary-link:hover, .project-manage:hover { background:var(--surface); border-color:currentColor; }
+.project-task { border-top:1px solid var(--line); padding-top:12px; }
+.project-task button { margin-right:auto; text-align:left; overflow-wrap:anywhere; }
+.project-control, .project-task button { min-width:0; max-width:100%; }

@@ -9,6 +9,23 @@ from .model import require
 
 def manage(root, args):
     registry = ProjectRegistry(root)
+    if args.action == "overview":
+        from collections import Counter
+        from .store import Store
+
+        def summary(folder):
+            state = Store(folder).replay()[1]
+            tasks = state["tasks"]
+            return {"id": state["project"]["id"], "total": len(tasks),
+                    "counts": dict(Counter(t["status"] for t in tasks.values()))}
+
+        rows = [summary(root)]
+        for item in registry.list():
+            try:
+                rows.append(summary(registry.select(item["id"])))
+            except (OSError, ValueError, RuntimeError):
+                rows.append({"id": item["id"], "status": "unavailable"})
+        return rows
     if args.action == "add":
         require(Path(args.path).resolve() != registry.journal.store.root,
                 "The registry host is already available as the default project")

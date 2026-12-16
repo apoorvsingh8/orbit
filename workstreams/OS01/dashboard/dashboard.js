@@ -722,8 +722,8 @@ function renderProjectDirectory() {
     select.replaceChildren(...options);
   }
   if (select.value !== selectedProject) select.value = selectedProject;
-  byId("project-control").hidden = options.length === 1;
-  byId("workspace").hidden = options.length !== 1;
+  byId("project-control").hidden = false;
+  byId("workspace").hidden = true;
 }
 
 async function readProjectDirectory() {
@@ -744,6 +744,7 @@ function switchProject(event) {
   clearEvidenceViews(currentConsole());
   clearWorkspaceView(currentConsole());
   selectedProject = id;
+  history.replaceState({...history.state, orbitHost: hostProject, orbitProject: id}, "");
   disconnectV17Events();
   renderProjectDirectory();
   resetOnboarding();
@@ -805,6 +806,12 @@ async function refresh({interactive = false} = {}) {
         renderProjectDirectory();
       }
       if (Array.isArray(data.projects)) setProjectDirectory(data.projects);
+      const saved = history.state;
+      if (saved?.orbitHost === hostProject && saved.orbitProject && !location.hash.includes("//link")
+          && projectDirectory.some(row => row.id === saved.orbitProject)) {
+        switchProject({target: {value: saved.orbitProject}});
+        return;
+      }
     }
     byId("dashboard-notice").hidden = true;
     updateDashboardConnection("current", "Connected", `Last read ${at(data.observed_at)}`);

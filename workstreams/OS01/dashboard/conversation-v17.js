@@ -592,6 +592,8 @@ function renderV17SessionRow(state, row) {
   const team = row.managed && row.worker === row.id && /^team-.+-[a-f0-9]{10}$/.test(row.id);
   const title = team ? row.id.slice(5, -11) : row.id;
   header.append(element("h2", title), badge(row.status, v17Label(row.status) || "Unknown"));
+  const role = team && row.turns?.[0]?.id?.match(/^role-([a-z]+)$/);
+  if (role) header.append(badge("current", v17Label(role[1])));
   if (latest) header.append(badge(latest.status,
     latest.status === "completed" ? "Result ready" : v17Label(latest.status)));
   card.append(header, consoleFields(row, [["provider", "Provider"], ["model", "Model"], ["worker", "Worker"],

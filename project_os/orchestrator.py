@@ -622,9 +622,10 @@ def next_step(row, select=None):
         return select(row["policy"]["planner"], None, set())
     if row["phase"] == "build":
         running = [task for task in row["tasks"].values() if task["status"] == "running"]
+        from .team_policy import host_slots
         workers = active_workers(row)
         for task in row["tasks"].values():
-            if (task["status"] == "queued" and len(running) < 4
+            if (task["status"] == "queued" and len(running) < host_slots()
                     and all(row["tasks"][key]["status"] == "completed" for key in task["dependencies"])):
                 operation = select(task["route"], task, workers)
                 if operation:

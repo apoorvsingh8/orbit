@@ -563,8 +563,11 @@ def submit(journal, payload):
             and approval["digest"] == plan["digest"], "Execution requires a currently approved plan")
     project = journal.store.replay()[1]["project"]["id"]
     require(plan["project"] == project and plan["id"] == plan_id, "Approved plan belongs to a different workspace")
-    workers = payload.get("workers", 2)
-    require(type(workers) is int and 1 <= workers <= 4, "Worker count must be between 1 and 4")
+    from .team_policy import host_slots
+    workers = payload.get("workers", host_slots())
+    require(type(workers) is int and workers >= 1, "Worker count must be positive")
+    slots = governance._read(journal.store.root)["policy"]["limits"]["slots"]
+    workers = min(workers, host_slots(), max(1, slots), max(1, len(plan["jobs"]) - len(plan.get("carried", []))))
     grants = payload.get("grants")
     pending_jobs = [job for job in plan["jobs"] if job["id"] not in plan.get("carried", [])]
     if grants is None and len(pending_jobs) == 1 and payload.get("grant_id"):

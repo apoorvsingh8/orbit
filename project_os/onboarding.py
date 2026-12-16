@@ -380,6 +380,10 @@ def parse(argv, default_install):
 
     parser.add_argument("--template", choices=tuple(BUILT_INS), help="Seed an optional built-in project brief")
     parser.add_argument("--plans", type=plan_ids)
+    parser.add_argument("--project-hub", type=Path, help="Also list this project in an existing workspace")
+    parser.add_argument("--team-route", action="append", default=[], metavar="PLAN=MODEL")
+    parser.add_argument("--team-turns", type=int)
+    parser.add_argument("--claude-credits-off", action="store_true")
     parser.add_argument("--preferred-worker", choices=sorted(PLAN_IDS - {"none"}))
     parser.add_argument("--port", type=port_number, default=8765)
     parser.add_argument("--no-browser", action="store_true")
@@ -391,6 +395,8 @@ def parse(argv, default_install):
 def agent_plans(workspace, install_dir):
     from . import plan_settings
 
+    from . import team_policy
+    permission = team_policy.status(workspace)
     settings = plan_settings.public(workspace)
     chosen = [plan for plan in settings["plans"] if plan != "none"]
     routes = {route["plan"]: route for route in settings["routes"]}
@@ -398,9 +404,9 @@ def agent_plans(workspace, install_dir):
     reviewer = next((plan for plan in chosen if plan != primary and (
         plan == "manual" or any(worker["installation"] == "detected" for worker in routes[plan]["workers"])
     )), None)
-    return {**settings, "launcher": str(preferred_launcher(install_dir, durable=True)),
+    return {**settings, "team": permission, "launcher": str(preferred_launcher(install_dir, durable=True)),
             "handoff": {"primary": routes.get(primary), "reviewer": routes.get(reviewer),
-                        "authorization": "separate_approval_required"}}
+                        "authorization": "automatic_team" if permission["enabled"] else "separate_approval_required"}}
 
 
 def dashboard(install_dir, workspace, action, port):
@@ -504,6 +510,34 @@ def main(*, source, default_install=None, argv=None):
             from . import onboard_workspace, plan_settings
             from .model import identifier
 
+            from . import team_policy
+            if args.project_hub:
+                from workstreams.OS03.project_registry import ProjectRegistry
+                from .store import Store
+                hub = args.project_hub.expanduser().resolve(strict=True)
+                if hub.is_relative_to(workspace) or workspace.is_relative_to(hub):
+                    raise ValueError("Choose separate project folders")
+                host = Store(hub).replay()[1]["project"]
+                if not host:
+                    raise ValueError("Choose an initialized project as the hub")
+                registry = ProjectRegistry(hub)
+                key = args.project_id or onboard_workspace.default_project_id(workspace)
+                if (workspace / ".project-os/events").is_dir():
+                    current_project = Store(workspace).replay()[1]["project"]
+                    if current_project:
+                        key = current_project["id"]
+                if key == host["id"]:
+                    raise ValueError("Choose a project ID distinct from the hub")
+                for item in registry.list():
+                    if item["id"] == key and registry.select(key) != workspace:
+                        raise ValueError("A different project already uses this ID")
+            if args.team_route:
+                if args.team_turns is None or not 1 <= args.team_turns <= 10000:
+                    raise ValueError("Specify the agreed --team-turns budget (1–10000)")
+                routes = team_policy.parse_routes(args.team_route, args.plans or plan_settings.load(workspace)["plans"],
+                                                  args.claude_credits_off)
+            elif args.team_turns is not None or args.claude_credits_off:
+                raise ValueError("Select --team-route for automatic workers")
             if args.project_id is not None:
                 identifier(args.project_id)
             if args.preferred_worker is not None:
@@ -571,12 +605,24 @@ def main(*, source, default_install=None, argv=None):
                     changed = True
                 skills = onboard_workspace.install_project_skills(workspace, plans=plan_settings.load(workspace)["plans"],
                                                                   toolkit=target)
+                if args.team_route:
+                    team_policy.authorize(workspace, routes, args.team_turns)
                 settings = agent_plans(workspace, install_dir)
                 result = {"install_dir": str(install_dir), "workspace": str(workspace),
                           "release": target.name, "installation_changed": changed, "project": prepared,
                           "settings": settings, "skills": skills, "dashboard": {"status": "not_started"}}
                 from .lifecycle import FIRST_WORKFLOW, handle as lifecycle
 
+                if args.project_hub:
+                    key = prepared["project_id"]
+                    if key == host["id"]:
+                        raise ValueError("Choose a project ID distinct from the hub")
+                    if any(r["id"] == key for r in registry.list()):
+                        if registry.select(key) != workspace:
+                            raise ValueError("A different project already uses this ID")
+                    else:
+                        registry.enroll(key, workspace)
+                    result["project_hub"] = {"host": host["id"], "project": key}
                 if args.template is not None:
                     result["template"] = lifecycle(workspace, "lifecycle.templates.apply", {"template": args.template})
                 result["first_workflow"] = dict(FIRST_WORKFLOW)

@@ -221,7 +221,10 @@ function codingPlanForm(context) {
   const select = element("select");
   select.addEventListener("change", () => { draft.preferred_worker = select.value || null; });
   preferred.append(select);
-  form.append(preferred, element("p", "These preferences guide setup. Execution requires its own approval.", "subtle"));
+  form.append(preferred, element("p", "Save your plans, then authorize automatic workers in your coding chat.", "subtle"));
+  form.append(copyRequest("Copy worker setup request",
+    "Review this Orbit project's saved coding plans. Confirm exact subscription models and a total turn allowance with me. Use installed setup.py --team-route PLAN=MODEL --team-turns COUNT for approved routes only. For Claude verify Usage credits are disabled before adding --claude-credits-off. Check team --status and report the result here.",
+    "Worker setup request copied."));
   const actions = element("div", null, "settings-actions");
   const status = element("p", context.message || "", "settings-feedback subtle");
   status.setAttribute("role", "status");

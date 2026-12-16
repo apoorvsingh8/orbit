@@ -51,21 +51,21 @@ class TeamTests(unittest.TestCase):
         self.assertFalse(self.store.replay()[1]["agents"])
         self.assertFalse(governance._read(self.root)["grants"])
 
-    def test_single_provider_and_ceiling(self):
+    @patch("project_os.team_policy.host_slots", return_value=8)
+    def test_single_provider_dynamic(self, slots):
         self.request["routes"].pop("codex")
         for k in "cde":
             self.add(k, k)
             self.request["tasks"][k] = k
         plan = self.preview()
-        self.assertEqual(len(plan["jobs"]), 4)
+        self.assertEqual(len(plan["jobs"]), 5)
         self.assertEqual({j["provider"] for j in plan["jobs"]}, {"claude-subscription"})
-        self.assertEqual(plan["skipped"], {"e": "Next batch"})
+        self.assertEqual(plan["skipped"], {})
 
-    def test_no_partial_launch_when_capacity_missing(self):
+    def test_preview_respects_remaining_capacity(self):
         governance.handle(self.root, "governance.policy", {"mode": "approved", "tools": ["session-turn"],
                             "limits": team.ESTIMATE, "max_dispatches": 1})
-        with self.assertRaisesRegex(ValueError, "capacity"):
-            team.launch(self.root, self.request, self.preview()["digest"])
+        self.assertEqual(len(self.preview()["jobs"]), 1)
         self.assertFalse(governance._read(self.root)["grants"])
 
     def test_concurrent_then_reconnect(self):
@@ -100,3 +100,32 @@ class TeamTests(unittest.TestCase):
         self.assertFalse(self.preview()["jobs"])
         self.assertNotIn("candidates", team.watch(self.root, batch["sessions"]))
         self.assertTrue(all(t["status"] == "pending" for t in self.store.replay()[1]["tasks"].values()))
+
+    def test_permission_and_waves(self):
+        from project_os import plan_settings, team_policy
+        import os
+        with patch.dict(os.environ, {"HOME": str(self.root)}), patch.object(team_policy, "host_slots", return_value=1):
+            routes = self.request["routes"]
+            plan_settings.save(self.root, plans=list(routes))
+            self.assertFalse(team_policy.status(self.root)["enabled"])
+            team_policy.authorize(self.root, routes, team_policy.DEFAULT_TURNS)
+            self.assertTrue(team_policy.status(self.root)["enabled"])
+            launched = {}
+
+            def start(root, request, digest, automatic):
+                jobs = team.preview(root, request)["jobs"]
+                self.assertTrue(automatic)
+                self.assertEqual(len(jobs), 1)
+                launched[jobs[0]["task"]] = {"turn": "completed"}
+                return {"sessions": [jobs[0]["id"]]}
+
+            with patch.object(team, "activity", return_value=launched), patch.object(team, "launch", start), patch.object(
+                    team, "watch", return_value={"completed": True}):
+                result = team.automatic(self.root, {"tasks": {"a": "Research alternatives", "b": "Build an API"}})
+                self.assertEqual([b["assignments"][0]["role"] for b in result["batches"]], ["research", "build"])
+                self.assertFalse(result["deferred"])
+            plan_settings.save(self.root, plans=["codex"])
+            self.assertFalse(team_policy.status(self.root)["enabled"])
+            team_policy.disable(self.root)
+            plan_settings.save(self.root, plans=list(routes))
+            self.assertFalse(team_policy.status(self.root)["enabled"])
