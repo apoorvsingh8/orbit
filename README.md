@@ -21,7 +21,7 @@ The CLI, loopback dashboard, and agent skills work against the same local record
 
 Use a supplied Orbit ZIP or download the toolkit from the public repository. The bundled `START-HERE.md` gives the setup instructions for that copy. Paste this prompt into Codex, Claude Code, or your coding agent.
 
-> Set up Orbit from https://github.com/apoorvsingh8/project-os. Use the ZIP I provide, or download the repository's default-branch ZIP. Ask for my project folder and which coding tools or plans I use. Follow START-HERE.md from that copy, preserve existing files and installations, and open the local dashboard. If you can't open it, give me the loopback URL or the exact launch command. Keep this to setup, without model calls or sign-ins.
+> Set up Orbit from https://github.com/apoorvsingh8/orbit. Use the ZIP I provide, or download the repository's default-branch ZIP. Ask for my project folder and which coding tools or plans I use. Follow START-HERE.md from that copy, preserve existing files and installations, and open the local dashboard. If you can't open it, give me the loopback URL or the exact launch command. Keep this to setup, without model calls or sign-ins.
 
 If your agent needs an extracted folder, extract the ZIP separately from your project and share that folder. Setup keeps the toolkit separate from your workspace. The local dashboard and manual workflow work without a model account.
 
