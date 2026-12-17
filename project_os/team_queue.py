@@ -21,7 +21,7 @@ import sys
 from threading import Event
 import time
 
-from . import team, team_policy
+from . import team, team_host, team_policy
 from .model import get_task, identifier, require, utc_now
 from .portability import file_lock
 from .service_store import read, replace, safe_path
@@ -147,7 +147,7 @@ def enqueue(root, request):
     return result
 
 
-def steer(root, task, brief):
+def steer(root, task, brief, *, headless_confirmation=None):
     """Replace a not-yet-dispatched brief in place, otherwise queue an explicit follow-up task."""
     identifier(task)
     _brief(brief)
@@ -166,6 +166,8 @@ def steer(root, task, brief):
             _set(latest, "queued")
             return {"task": latest["id"], "action": "replaced_queued", "delivered": False,
                     "note": "Replacement applies when the worker is dispatched; queue position is unchanged."}
+        if headless_confirmation is not None:
+            team_host.headless(root, headless_confirmation)
         state, _ = Store(root).transact()  # fresh view: unrelated tasks may have appeared
         base = get_task(state, named["root"])
         number = len(chain)
@@ -447,7 +449,7 @@ def run(args):
     request = read_json()
     if args.steer:
         require(isinstance(request, dict) and set(request) == {"brief"}, 'Provide {"brief": "replacement text"}')
-        return steer(root, args.steer, request["brief"])
+        return steer(root, args.steer, request["brief"], headless_confirmation=args.confirm_user_approved_headless)
     if args.start_now:
         require(sys.platform == "darwin", "Native team sessions require macOS")
         require(team_policy.status(root)["enabled"], "Choose automatic workers during setup before using --start-now")

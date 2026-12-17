@@ -8,7 +8,8 @@
 ## Process
 
 1. Confirm the intended outcome, authorized scope, and what a reviewer can observe to judge each acceptance criterion.
-2. Record the plan, open decisions, and the evidence required for verification.
+2. Choose the pathway using the request and project evidence. Record existing inputs and their revisions, gaps, approvals, and any prior decisions that still apply.
+3. Name independent workstreams, write scopes, dependencies, expected artifacts and evidence required for verification.
 
 ## Outputs
 
@@ -16,4 +17,4 @@
 
 ## Check
 
-The project owner confirms the plan reflects the brief and resolves decisions required to start. Record the verdict in `output/check.md`.
+Check the plan against the user’s requested scope and recorded approvals. Confirm with the project owner when a required decision, acceptance, or authorization is still open. Record the verdict in `output/check.md`.

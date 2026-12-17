@@ -32,6 +32,15 @@ def parser():
     command = root.add_subparsers(dest="command", required=True)
     from . import team
     team.arguments(command)
+    from . import chat_wake
+    chat_wake.arguments(command)
+    from . import pathways
+    pathways.arguments(command)
+    guard = command.add_parser("coordinator-guard", help="Configure project-level host hooks")
+    guard_setup = guard.add_subparsers(dest="guard_action", required=True).add_parser(
+        "setup", help="Preview or apply the project hook configuration")
+    guard_setup.add_argument("--provider", required=True, choices=("codex", "claude"))
+    guard_setup.add_argument("--apply", action="store_true", help="Merge the reviewed hooks into project settings")
     command.add_parser("command", help="Read one versioned command as JSON on stdin")
     console = command.add_parser("console", help="Read the versioned project console")
     console.add_argument("--project", help="Select an enrolled project by ID")
@@ -167,10 +176,15 @@ def parser():
     backlog = command.add_parser("backlog", help="Plan, start, pause and resume a long task backlog"
                                  ).add_subparsers(dest="action", required=True)
     backlog.add_parser("plan", help='Read {"tasks": [...]} (up to 64 per batch) on stdin')
-    for name in ("status", "start"):
-        backlog.add_parser(name).add_argument("--milestone", help="Limit to one milestone")
+    from .team_host import HEADLESS_FLAG
+    backlog.add_parser("status").add_argument("--milestone", help="Limit to one milestone")
+    start_backlog = backlog.add_parser("start")
+    start_backlog.add_argument("--milestone", help="Limit to one milestone")
+    resume_backlog = backlog.add_parser("resume")
+    for action in (start_backlog, resume_backlog):
+        action.add_argument(HEADLESS_FLAG, action="store_true",
+                            help="Attest explicit user authorization for this managed headless invocation")
     backlog.add_parser("pause")
-    backlog.add_parser("resume")
     command.add_parser("observe-threads", help="Read Codex list/wait tool payload from stdin")
 
     release = command.add_parser("release")
@@ -270,6 +284,13 @@ def mutation(store, state, args):
 
 
 def run(args):
+    if args.command == "coordinator-guard":
+        from .coordinator_hook import setup
+
+        return setup(args.root, args.provider, apply=args.apply)
+    if args.command == "pathway":
+        from .pathways import manage
+        return manage(args.root, args)
     if args.command == "team":
         from . import team
         return team.run(args)
@@ -294,6 +315,9 @@ def run(args):
                 "Service execution and background monitoring require a POSIX host")
         from .service import supervise
         return supervise(args.root, args)
+    if args.command == "chat-wake":
+        from .chat_wake import manage
+        return manage(args.root, args)
     if args.command == "goal-wake":
         require(os.name == "posix" or args.goal_action != "run", "The wake runner requires a POSIX host")
         if args.goal_action == "start" and args.background:
@@ -305,6 +329,9 @@ def run(args):
     if args.command == "backlog":
         args.milestone = getattr(args, "milestone", None)
         from .backlog import manage
+        if args.action in {"start", "resume"}:
+            from . import team_host
+            team_host.headless(args.root, args.confirm_user_approved_headless)
         return manage(args.root, args)
     if args.command == "queue":
         from .service import manage
@@ -340,14 +367,18 @@ def run(args):
         from workstreams.OS06.monitor import recovery_proposals
         report = monitor(state, utc_now(), args.stale_after)
         report["recovery_proposals"] = recovery_proposals(report)
-        from .team import activity, select
+        from .team import activity, role_for, select
         workers = activity(args.root, state)
         if workers:
             report["team"] = workers
         available, _ = select(state, workers, state["tasks"])
-        if available and sys.platform == "darwin":
+        from . import team_host
+        if available and team_host.interactive():
+            report["parallel_suggestion"] = {
+                "tasks": available, "suggested_roles": {k: role_for(state["tasks"][k], "") for k in available},
+                "next": "Preview scoped briefs with team --visible-plan and attach verified host sessions"}
+        elif available and sys.platform == "darwin":
             from . import team_policy
-            from .team import role_for
             auto = team_policy.status(args.root)["enabled"]
             if not auto and len(available) == 1:
                 return report

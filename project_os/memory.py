@@ -291,6 +291,27 @@ def _effective(state, scope, now, reader=None):
         yield family, key, winners, len(values) > 1
 
 
+def handoff_decisions(journal, project, accepted, reader, now):
+    """Return active decisions whose exact task and evidence are eligible for handoff."""
+    if not accepted:
+        return []
+    state = _load(journal, project)
+    decisions = {}
+    for row in state["records"].values():
+        scope = row["scope"]
+        task = scope.get("task_id")
+        if (row["kind"] == "decision" and task in accepted and _visible(row, scope, now, reader=reader)
+                and row["evidence"] and not SECRET_TEXT.search(row["text"])
+                and all(accepted[task].get(pin["path"]) == pin["sha256"] for pin in row["evidence"])):
+            decisions.setdefault((task, row["key"]), []).append(row)
+    result = []
+    for (task, _), rows in sorted(decisions.items()):
+        if len({row["text"] for row in rows}) == 1:
+            row = min(rows, key=lambda item: item["id"])
+            result.append({"task": task, "decision": row["text"], "id": row["id"], "revision": row["revision"]})
+    return result
+
+
 def _snippet(content, query):
     for number, line in enumerate(content.splitlines(), 1):
         if query in line.casefold():

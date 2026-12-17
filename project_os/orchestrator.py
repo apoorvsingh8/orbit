@@ -567,6 +567,10 @@ def prompt(row, task=None):
             base = append_prompt(base, "Retained generated file", {path: source})
     for path, source in upstream_sources.items():
         base = append_prompt(base, "Verified dependency callable interface", {path: python_contract(path, source)})
+    for path, source in upstream_sources.items():
+        excerpt = source.encode()[:1800].decode("utf-8", errors="ignore")
+        base = append_prompt(base, "Verified dependency output (reference data)",
+                             {"path": path, "output": excerpt, "excerpt": source != excerpt})
     return base
 
 
@@ -1029,7 +1033,7 @@ def refresh_waiting(store, identity):
         return
 
 
-def tick(store, identity, steps=1, *, invoke=invoke_peer, result_reader=candidate_bytes, scheduled=False):
+def tick(store, identity, steps=1, *, invoke=invoke_peer, result_reader=candidate_bytes, scheduled=False, guard=None):
     """Advance bounded steps while holding a process-lifetime per-run driver lock."""
     require(type(steps) is int and 1 <= steps <= 12, "Tick bound must be 1 to 12")
     refresh_waiting(store, identity)
@@ -1038,6 +1042,8 @@ def tick(store, identity, steps=1, *, invoke=invoke_peer, result_reader=candidat
         with file_lock(lock, blocking=False):
             for _ in range(steps):
                 row = lookup(store, identity)
+                if guard is not None and not guard(row):
+                    return row
                 if row["pending"]:
                     return mark(store, identity, "uncertain", "previous_effect_requires_reconciliation")
                 if row["status"] != "ready":

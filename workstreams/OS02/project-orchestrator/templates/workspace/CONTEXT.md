@@ -1,6 +1,6 @@
 # Orbit stage index
 
-Follow the stages in order. Open the first stage whose output and check are incomplete. For a fresh run, start with Frame.
+Follow the stages in order. Open the first stage whose output and check are incomplete. For a fresh run, start with Frame. Use the project-orchestrator intake playbook to choose a pathway based on the requested outcome and the evidence available. Existing accepted inputs can carry forward. If the requested output is a brief, findings, or requirements, deliver and verify that artifact within the current scope.
 
 | Stage | Job |
 | --- | --- |

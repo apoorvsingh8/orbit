@@ -40,8 +40,8 @@ Try this in the conversation where you set up Orbit.
 > Resume this project. Plan a milestone for the parser and its tests. Show dependencies, acceptance checks and the models that would handle the work. Wait before launching anything.
 
 1. **Check the project.** Use the project selector in the dashboard header or ask for the project ID and root in chat. [Connected projects](docs/onboarding.md#one-dashboard-for-several-projects) keep separate permissions.
-2. **Review the plan.** Ask for a [backlog](docs/everyday-work.md#backlog-and-milestones) for a series of tasks or [Goals](docs/everyday-work.md#goals-from-chat) for a repository workflow. Planning a backlog starts no workers.
-3. **Choose how work runs.** Use manual tracking on any supported platform. On a Mac, review [exact worker routes and limits](docs/onboarding.md#automatic-workers-from-chat) before enabling automatic delegation. A subscription worker returns a candidate. Applying and testing changes in a checkout requires separate authority.
+2. **Review the plan.** Use [project intake](docs/everyday-work.md#route-the-request) to identify the pathway, artifact, acceptance checks and decisions. Ask for a [backlog](docs/everyday-work.md#backlog-and-milestones) for a series of tasks or [Goals](docs/everyday-work.md#goals-from-chat) for a repository workflow. Planning a backlog starts no workers.
+3. **Choose how work runs.** With an eligible interactive host, use [fresh, visible workstream chats](docs/everyday-work.md#start-a-visible-worker-from-chat). Use manual tracking on supported platforms. On a Mac, review [exact routes and limits](docs/onboarding.md#automatic-workers-from-chat) before authorizing managed workers. Applying a candidate to a checkout requires authority for that operation and scope.
 4. **Check the outcome.** Open **Kanban** for dependencies, **Sessions** for worker types and models, **Inbox** for decisions and **Results** for outputs. A returned candidate still needs review. Verify the evidence before completing a task.
 
 Try the [offline workflow](docs/first-workflow.md#try-a-full-offline-run) to practice without an account.

@@ -10,11 +10,51 @@ Run these commands after the installed launcher and `--root WORKSPACE`. Choose t
 | --- | --- | --- |
 | Task records | `resume` and `monitor` | An assignment grants a claim. Recording evidence and completing the task releases dependencies. |
 | Native team workers | `team --status`, `team --queue-status`, `backlog status` | `backlog pause` and `team --queue-pause` hold new queue launches project-wide. Resume releases all staged items. `team --disable` revokes future automatic delegation without cancelling existing sessions. |
+| Coordinating chat | `chat-wake status` and the host timer if used | `chat-wake pause` or `stop` holds future checks. Remove any host timer separately. |
 | Managed goal continuation | `goal-wake status` and the goal's events | A separately authorized wake advances eligible approved workflows. Pause or stop that wake separately from the team queue. |
 | Service dispatch queue | `queue list` and `service status` | The dashboard's **Operations** section includes **Queue**. Service execution needs its own approved requests and execute mode. |
 | Host observations | **Desktop sync** and **Agent activity** | Monitoring and stale host samples cannot authorize a run or prove completion. |
 
 A project selector changes the dashboard's context. It does not redirect an existing terminal command or transfer worker permission. Confirm each root and project ID. See [team queue controls](everyday-work.md#control-the-team-queue) and [project discovery](onboarding.md#one-dashboard-for-several-projects).
+
+## Coordinator policy and host trust
+
+Use [project intake](everyday-work.md#route-the-request) when starting or changing the direction of work. On resume or after compaction, confirm the installed launcher, project root, tracked coordinator, current scope and latest task evidence. Recover an existing visible workstream by its recorded task and verified native ID.
+
+With explicit project authorization, use the [optional coordinator host hook](coordinator-host-guard.md). With the installed launcher, preview with `orbit --root WORKSPACE coordinator-guard setup --provider codex` or substitute `claude`. Review the generated project-local merge before rerunning with `--apply`. Review trust in the target host separately. Orbit's scoped CLI guard and local host hook have different coverage. The hook applies to supported native calls in the matching project and coordinator. Project policy and host permissions also govern routes beyond the hook's reach. The resume or compaction reminder prompts a reread of current instructions. Check the actual loaded hook and matching native ID before relying on it.
+
+## Same-chat scheduling
+
+Use [the chat workflow](everyday-work.md#continue-in-the-same-chat) for an available same-thread host scheduler. A host schedule requires the matching native environment variable on both start and every check. Some Claude hosts need a trusted session-start hook to expose the current session ID. If it is missing, report the gap. Never guess from the newest transcript. The timer must run the installed launcher with a fixed workspace. If the host lacks shell access or its scheduler expires, Orbit cannot recreate that timer. An enabled record alone does not prove polling is active.
+
+### Local runner fallback
+
+With explicit user permission, a supported local provider can receive a wake without the dashboard or a native timer. Use one coordinator per workspace. Replace the placeholders and use the Orbit ID returned by `team --track`. Verify that the selected chat belongs to this project.
+
+```sh
+orbit --root WORKSPACE team --track
+orbit --root WORKSPACE chat-wake start --session CHAT_ID --run RUN_ID --confirm-user-enabled --background
+orbit --root WORKSPACE chat-wake status
+```
+
+Omit `--background` to arm only. Then use `chat-wake tick` for one due check or `chat-wake run` for a foreground loop. These commands are for local delivery. A host schedule uses `chat-wake check` instead. Repeating an identical start reuses the schedule and its limits. Stop before changing chat, scope or scheduling mode. Local background mode runs a detached process under the current account. It cannot wake a sleeping computer or survive reboot by itself. Check `runner_active` and `last_check_at` after interruption.
+
+- **Codex** needs the existing top-level OpenAI thread idle on a local Codex app-server, with the same working directory. The default endpoint is `$CODEX_HOME/app-server-control/app-server-control.sock` under `~/.codex` when `CODEX_HOME` is unset. An absolute `ORBIT_CODEX_WAKE_SOCKET` can select the existing operator-owned private Unix socket before launch. The account must show a supported personal ChatGPT subscription, remaining quota and no available paid credits. Busy threads wait. An unloaded thread or unverifiable socket blocks delivery. Acceptance confirms a turn was submitted. It cannot guarantee Desktop display, tool access or completion. Idle checks and submission are separate operations.
+- **Claude Code** requires macOS isolation, a closed project-local session with its original UUID and transcript, a signed-in Pro or Max CLI, remaining included usage, disabled paid usage and an [approved exact Claude base route](onboarding.md). Open sessions defer. For an active CLI, prefer the host route where available. The local turn has no tools. For a goal, only the exact reply `ADVANCE_GOAL` requests one guarded step. Orbit rechecks the pinned approval and progress before using the existing goal driver. For `--qa-task` this turn only reports progress. No Desktop injection is attempted. Treat detached Claude delivery as unverified until the configured host confirms a persisted turn. Authentication or isolation failures must hold the wake.
+
+### Check results and recovery
+
+Defaults are `--interval 60` seconds (15–86400), `--hours 12` (1–168) and `--max-wakes 1000` (1–100000 attempts including busy or blocked deliveries). These limits do not renew goal approvals or grant worker permissions. A new schedule checks immediately when driven. A pending operation waits. Unchanged observations do not trigger another local turn. Keep one continuation driver per goal and inspect any existing `goal-wake` or service automation before starting.
+
+| State | What to do |
+| --- | --- |
+| `waiting` | Check `reason` for worker activity, busy provider, pause or unchanged progress. Idle time never proves completion. |
+| `paused` or `blocked` | Inspect the chat, goal, approvals, task evidence and provider connection. Resolve the issue before `chat-wake resume --background` locally or `chat-wake resume` and restoring the single host timer. Stop and enable a fresh schedule if the approved scope changed. |
+| `uncertain` | Inspect the original thread and goal records for the interrupted delivery. Reconcile outstanding goal effects separately. After confirming the outcome, use `chat-wake resume --confirm-reconciled` or `chat-wake stop --confirm-reconciled`. Resume skips the ambiguous observation to prevent duplicates. Continue an unperformed step manually if needed. |
+| `completed` | For goals verify the finished tasks, current independent QA gate for this exact proposal and matching merge receipt. For task watches inspect the verified dependency evidence and its meaning. |
+| `stopped`, `expired` or `exhausted` | No further checks run. Report unfinished work. New scheduling requires explicit permission. |
+
+Use `chat-wake pause` to hold or `chat-wake stop` to end the watch. These controls leave running turns, worker queues and separate goal schedulers alone. Remove host timers on every hold or shutdown. Keep the private operator state under `~/.orbit-team/chat-wakes/` intact during recovery. It records the pinned workspace, tracked session, scope and delivery markers outside the checkout.
 
 ## Initialize a workspace
 

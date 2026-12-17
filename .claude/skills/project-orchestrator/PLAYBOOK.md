@@ -3,9 +3,9 @@
 ## Set up or resume
 
 1. Open the selected project in Claude Code. Read its `CLAUDE.md`, `AGENTS.md`, and `CONTEXT.md` where present. Use `PROJECT-OS.md` or the setup receipt to find the durable launcher. For first use from a ZIP or checkout, follow the toolkit's `START-HERE.md` and run setup against that project. Use the user's chosen plans and `--no-launch --no-browser` for a conversation-only start. Preserve project files and identity.
-2. Open `workstreams/OS02/project-orchestrator/references/conversation.md` inside the active Orbit release for commands and payloads shared by the Codex and Claude workflows. As an installed user, find the active release via the launcher’s installation directory and its `current` file. In an extracted toolkit or checkout, use that directory directly.
+2. Open `workstreams/OS02/project-orchestrator/references/project-intake.md` for the shared pathway workflow and `workstreams/OS02/project-orchestrator/references/conversation.md` inside the active Orbit release for commands and payloads shared by the Codex and Claude workflows. As an installed user, find the active release via the launcher’s installation directory and its `current` file. In an extracted toolkit or checkout, use that directory directly.
 3. Send `lifecycle.onboarding.status {}` through the trusted launcher’s `command` interface and verify the project ID. Read `workspace.list`, `resume`, and `monitor` as needed. Resume an existing task or review using its exact ID and state.
-4. For work in this conversation, use the claimed write scope and the actual claim ID. Verify the resulting files, record `evidence TASK PATH --claim CLAIM`, and complete only after the agreed check passes. For repository plans, use the reviewed Orbit orchestration commands. For an optional visual review, use Orbit's exact validated link and then reread the item here.
+4. The coordinator scopes and routes work, then reviews returned candidates. Use the active toolkit's `docs/everyday-work.md` for native launch and attachment. Apply candidate changes only under explicit authority for the checkout and scope. Request evidence from the authorized worker using `evidence TASK PATH --claim CLAIM`, and complete after the agreed check passes. For optional visual review, use Orbit's exact validated link and then reread the item here.
 
 ## Use an approved Claude subscription worker
 
@@ -21,7 +21,7 @@ A direct interactive coding session and a Orbit-managed provider run have differ
 
 From the project root, `claude --version` checks that Claude Code is installed. In an authorized local interactive Claude Code session, use `/skills` to identify `project-orchestrator`. Entering `/` and typing the skill name without submitting a prompt is also useful for checking discovery. Current Claude Code can prefer a same-named user or enterprise skill. Check its listed source if the command resolves unexpectedly. [Claude Code skill locations and precedence](https://code.claude.com/docs/en/skills)
 
-Hooks are a separate opt-in project configuration. The skill and installer work on their own. Follow the repository's hook operator guide if the project owner authorizes those hooks.
+Hooks are a separate opt-in project configuration. Open `docs/coordinator-host-guard.md` in the active toolkit for the supported setup and trust procedure. Use the exact tracked coordinator, chosen root, and workspace-local settings. After resume or compaction, reread project guidance and inspect the current route, tasks and permissions.
 
 ## Testing with local tools
 

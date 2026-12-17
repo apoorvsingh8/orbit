@@ -8,7 +8,8 @@
 ## Process
 
 1. Produce the artifacts the approved plan names, within its authorized scope.
-2. Record artifact paths, verification commands or observations, and limitations.
+2. Keep the task brief, scope, inputs and dependencies local. For interactive Orbit delegation, use an approved visible native workstream and track its actual session. Review returned candidates before applying changes under the authorized scope.
+3. Record artifact paths, task and session references, verification commands or observations, and limitations.
 
 ## Outputs
 

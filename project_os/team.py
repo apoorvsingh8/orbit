@@ -8,7 +8,7 @@ import re
 import time
 
 from workstreams.OS07.ledger import spec_digest
-from . import governance, sessions, team_policy
+from . import governance, sessions, team_handoff, team_host, team_policy
 from .model import get_task, identifier, overlap, ready, require
 from .portability import file_lock
 from .service_store import ServiceJournal, safe_path
@@ -44,6 +44,8 @@ def arguments(commands):
                        help="Record the coordinating chat reference without messages")
     group.add_argument("--models", action="store_true", help="List local model inventory and approved routes")
     group.add_argument("--recommend", action="store_true", help="Recommend approved models for task briefs without dispatch")
+    group.add_argument("--visible-plan", metavar="TASK", help="Preview a scoped brief for a host-created session")
+    group.add_argument("--visible-attach", metavar="TASK", help="Attach an approved plan to a verified host session")
     group.add_argument("--auto", action="store_true", help="Schedule and follow work authorized during setup")
     group.add_argument("--status", action="store_true", help="Show workspace permission and worker progress")
     group.add_argument("--disable", action="store_true", help="Revoke future automatic batches")
@@ -59,6 +61,8 @@ def arguments(commands):
     group.add_argument("--queue-pause", action="store_true", help="Stop dispatching queued work")
     group.add_argument("--queue-resume", action="store_true", help="Resume dispatching and wake the consumer")
     parser.add_argument("--claude-credits-off", action="store_true", help="Attest Claude usage credits are disabled")
+    parser.add_argument(team_host.HEADLESS_FLAG, action="store_true",
+                        help="Attest explicit user authorization for this managed headless invocation")
     parser.add_argument("--follow", action="store_true", help="Monitor automatically after an approved launch")
     parser.add_argument("--results", action="store_true", help="Include verified candidate text when watching")
 
@@ -103,12 +107,15 @@ def select(state, existing, keys, capacity=None):
         width = min(width, capacity)
     busy = [s for t in state["tasks"].values() if t["status"] == "assigned" for s in t["scopes"]]
     busy.extend(scope for key in active for scope in state["tasks"][key]["scopes"])
+    visible = {agent.get("visible_task") for agent in state["agents"].values()}
     selected, skipped = [], {}
     for key in sorted(keys):
         task = get_task(state, key)
         sid = session_id(key)
         if key in existing:
             skipped[key] = f"Review existing session {sid}"
+        elif key in visible:
+            skipped[key] = "Reconcile the existing visible worker session"
         elif not ready(state, task):
             skipped[key] = "Task is claimed, settled or waiting on dependencies"
         elif any(overlap(a, b) for a in task["scopes"] for b in busy):
@@ -154,7 +161,8 @@ def preview(root, request):
     store = Store(root)
     state, _ = store.transact()
     authority = governance._read(root)
-    config = ServiceJournal(root).config()
+    journal = ServiceJournal(root)
+    config = journal.config()
     existing = activity(root, state)
     budget = remaining(root, authority)
     selected, skipped = select(state, existing, tasks, budget if authority["policy"]["revision"] else None)
@@ -173,6 +181,7 @@ def preview(root, request):
         counts[role] = ordinal + 1
         instruction = f"Role: {role}. {SPECIALTIES[role][1]} Follow the requested output format.\n{brief}"
         require(len(instruction.encode()) <= 12000, "Shorten the brief to leave room for role instructions")
+        instruction = team_handoff.briefing(journal, state, task, sid, instruction)
         jobs.append({"id": sid, "task": key, "scopes": task["scopes"], "instruction": instruction,
                      "role": role, "turn_id": "role-" + role,
                      "worker": sid, "provider": provider + "-subscription", "model": model,
@@ -303,10 +312,15 @@ def run(args):
     require(not args.follow or args.approve, "Use --follow with --approve")
     require(not args.results or args.watch or args.follow or args.auto, "Use --results with --watch or --follow")
     require(not args.claude_credits_off or args.initialize, "Use --claude-credits-off with --initialize")
+    managed_dispatch = (args.approve is not None or args.auto or args.start_now
+                        or args.enqueue or args.queue_resume)
+    require(not args.confirm_user_approved_headless or managed_dispatch or args.steer,
+            f"Use {team_host.HEADLESS_FLAG} with managed dispatch")
+    if managed_dispatch:
+        team_host.headless(args.root, args.confirm_user_approved_headless)
     if args.track is not None:
         if args.track == "current":
-            hosts = [(provider, os.environ[key]) for provider, key in
-                     (("codex", "CODEX_THREAD_ID"), ("claude", "CLAUDE_CODE_SESSION_ID")) if os.getenv(key)]
+            hosts = team_host.host_ids()
             require(len(hosts) == 1, "Supply one verified --track codex=ID or --track claude=ID")
             provider, reference = hosts[0]
         else:
@@ -318,6 +332,12 @@ def run(args):
         return model_inventory.inventory(args.root)
     if args.recommend:
         return recommend(args.root, team_queue.read_json())
+    if args.visible_plan or args.visible_attach:
+        from . import team_visible
+        document = team_queue.read_json()
+        if args.visible_plan:
+            return team_visible.preview(args.root, args.visible_plan, document)
+        return team_visible.attach(args.root, args.visible_attach, document)
     if team_queue.handles(args):
         return team_queue.run(args)
     require(sys.platform == "darwin", "Native team sessions require macOS")
@@ -325,7 +345,9 @@ def run(args):
         return team_policy.disable(args.root)
     if args.status:
         state, _ = Store(args.root).transact()
+        from .team_visible import bindings
         return {"authorization": team_policy.status(args.root), "sessions": activity(args.root, state),
+                "visible_workers": bindings(state),
                 "remaining": remaining(args.root, governance._read(args.root))}
     if args.initialize:
         return initialize(args.root, args.claude_credits_off)

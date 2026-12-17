@@ -24,7 +24,7 @@ NAMESPACES = {"lifecycle": "lifecycle", "planning": "planning", "capabilities": 
               "tools": "tools_runtime", "integrations": "integrations", "sessions": "sessions",
               "intelligence": "intelligence", "orchestrator": "orchestrator", "portfolio": "portfolio",
               "repository": "repository", "quality": "quality", "workspace": "workspace",
-              "subscriptions": "subscriptions"}
+              "subscriptions": "subscriptions", "pathways": "pathways"}
 ACTION = re.compile(r"[a-z][a-z0-9_]{0,31}(?:\.[a-z][a-z0-9_-]{0,47}){1,3}")
 IDENTITY = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")
 CONSOLE_VIEWS = {"planning": "planning.list", "capabilities": "capabilities.list",
@@ -52,6 +52,7 @@ LIVE_READS = frozenset({
     "intelligence.impact", "intelligence.reuse", "intelligence.performance", "intelligence.advise",
     "repository.inspect", "repository.show", "repository.pr", "quality.preview", "quality.status", "quality.gate",
     "workspace.show", "subscriptions.history", "subscriptions.route",
+    "pathways.preview", "pathways.show",
 })
 
 

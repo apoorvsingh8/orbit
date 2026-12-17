@@ -71,7 +71,11 @@ def apply_event(state, event):
         return
     require(state["project"] is not None, "Project has not been initialized")
 
-    if kind == "task.added":
+    if kind == "project.pathway.recorded":
+        from .pathways import apply_record
+
+        apply_record(state, event)
+    elif kind == "task.added":
         key = data["id"]
         identifier(key)
         require(key not in tasks, f"Task {key!r} already exists")
@@ -89,6 +93,13 @@ def apply_event(state, event):
             and other.get("session_ref") == data["session_ref"] for other in agents.values()),
             "Session reference belongs to another agent")
         agents[key] = data
+    elif kind == "task.host_attached":
+        task = get_task(state, data["task"])
+        agent = data["agent"]
+        require(agent["scopes"] == task["scopes"] and agent["capabilities"] == task["capabilities"]
+                and agent["session_ref"], "Visible worker binding must match the exact task scope")
+        apply_event(state, {**event, "kind": "agent.registered", "data": agent})
+        apply_event(state, {**event, "kind": "task.assigned", "data": {"task": task["id"], "agent": agent["id"]}})
     elif kind == "task.assigned":
         task = get_task(state, data["task"])
         agent = data["agent"]
