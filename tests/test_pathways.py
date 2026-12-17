@@ -51,6 +51,8 @@ class PathwayTests(unittest.TestCase):
             ("Build a requirements tracker", "build-new"),
             ("Improve import", "improve-existing"),
             ("Run tests for import", "test-qa"),
+            ("Run regression tests for the current build", "test-qa"),
+            ("Execute the end-to-end acceptance checks", "test-qa"),
             ("Fix import", "diagnose-repair"),
         )
         for goal, pathway in goals:

@@ -62,7 +62,10 @@ INTENTS = (
     (r"(?:research|compare|evaluate options|investigate options|survey)\b", "research"),
     (r"(?:write|draft|define|document|specify|update)\b[^.!?\n]*\b(?:requirements|specification|spec|prd|acceptance criteria)\b",
      "write-requirements"),
-    (r"(?:test|qa|verify|validate|run tests|run qa|review acceptance)\b", "test-qa"),
+    (r"(?:test|qa|verify|validate|run qa|review acceptance)\b", "test-qa"),
+    (r"(?:run|execute)\s+(?:the\s+)?"
+     r"(?:(?:regression|unit|integration|smoke|acceptance|end-to-end|e2e|browser|device)\s+)*"
+     r"(?:tests?|test suite|checks?)\b", "test-qa"),
     (r"(?:debug|diagnose|fix|repair|troubleshoot|reproduce|investigate|find why|find out why)\b", "diagnose-repair"),
     (r"(?:improve|refactor|enhance|optimi[sz]e|extend|modify|change|update)\b", "improve-existing"),
     (r"(?:implement|build|create|start)\s+(?:a\s+)?(?:new|greenfield)\b", "build-new"),
