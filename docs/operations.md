@@ -2,6 +2,20 @@
 
 Orbit runs from a checkout with Python 3.10 or newer. The core uses the Python standard library, including SQLite. Git is required when recording a release against a commit. The installed Codex CLI is required for the supported Codex execution and telemetry routes. The Claude Code route requires its own installed CLI and an existing first-party Claude Pro or Max login. Local model routes need a compatible model server and the exact selected model. The foreground service targets Unix-style process supervision and filesystem permissions. The bundled per-user LaunchAgent manager requires macOS and a logged-in GUI session.
 
+## Which process to monitor
+
+Run these commands after the installed launcher and `--root WORKSPACE`. Choose the control that owns the work.
+
+| Work | Read first | What changes execution |
+| --- | --- | --- |
+| Task records | `resume` and `monitor` | An assignment grants a claim. Recording evidence and completing the task releases dependencies. |
+| Native team workers | `team --status`, `team --queue-status`, `backlog status` | `backlog pause` and `team --queue-pause` hold new queue launches project-wide. Resume releases all staged items. `team --disable` revokes future automatic delegation without cancelling existing sessions. |
+| Managed goal continuation | `goal-wake status` and the goal's events | A separately authorized wake advances eligible approved workflows. Pause or stop that wake separately from the team queue. |
+| Service dispatch queue | `queue list` and `service status` | The dashboard's **Operations** section includes **Queue**. Service execution needs its own approved requests and execute mode. |
+| Host observations | **Desktop sync** and **Agent activity** | Monitoring and stale host samples cannot authorize a run or prove completion. |
+
+A project selector changes the dashboard's context. It does not redirect an existing terminal command or transfer worker permission. Confirm each root and project ID. See [team queue controls](everyday-work.md#control-the-team-queue) and [project discovery](onboarding.md#one-dashboard-for-several-projects).
+
 ## Initialize a workspace
 
 Run the examples from the toolkit checkout. Use a distinct workspace for each project.

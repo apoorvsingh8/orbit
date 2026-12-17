@@ -22,7 +22,7 @@ printf '%s\n' '{"action":"workspace.list","request_id":"attention-example","payl
   | python3 "$orbit_cli" --root "$workspace" command
 ```
 
-Open **Workspace** for the cross-item view, **Tasks** for status and evidence, and **Orchestrator** for the current workflow plan. The installed dashboard reports the project in its header. Check it after switching projects, especially when two have similarly named tasks. A reported active provider session may have no verified task result yet. Use the result or evidence view to confirm delivery.
+Open **Workspace** for the project summary, **Kanban** for the [board and dependencies](v18-workspace.md#read-a-kanban-card), and **Goals** for the current workflow plan. The installed dashboard reports the project in its header. Check it after switching projects, especially when two have similarly named tasks. A reported active provider session may have no verified task result yet. Use the result or evidence view to confirm delivery.
 
 ## Handoff and links
 
@@ -56,7 +56,7 @@ Before dispatch, a task’s role describes the planned work. A session type appe
 
 ### First use
 
-Use the launcher and workspace from setup. Check the [Claude subscription requirements](claude-code.md) and [native session policy](native-sessions.md). Existing policy and configuration take precedence. In an unconfigured workspace, after explicit opt-in, run `orbit --root WORKSPACE team --initialize`. Include `--claude-credits-off` only when enabling Claude with verified disabled Usage credits. This creates an approved-only workspace budget of 100 dispatches, 2 million estimated tokens, 12,000 wall seconds, 100 policy slots and zero monetary admission. Each turn estimates 20,000 tokens, 120 seconds and one slot. Actual subscription consumption can differ. Review governance limits when exhausted.
+Use the launcher and workspace from setup. Check the [Claude subscription requirements](claude-code.md) and [native session policy](native-sessions.md). Existing policy and configuration take precedence. For automatic delegation follow [worker setup](onboarding.md#automatic-workers-from-chat). For manual approval of a specific batch in an unconfigured macOS workspace, after explicit opt-in run `orbit --root WORKSPACE team --initialize`. Initialization alone saves no automatic model routes. Include `--claude-credits-off` only when enabling Claude with verified disabled Usage credits. This creates an approved-only workspace budget of 100 dispatches, 2 million estimated tokens, 12,000 wall seconds, 100 policy slots and zero monetary admission. Each turn estimates 20,000 tokens, 120 seconds and one slot. Actual subscription consumption can differ. Review governance limits when exhausted.
 
 ### Run and monitor
 
@@ -74,11 +74,29 @@ The agent should use existing task IDs or create scoped tasks with `task add`. F
 
 Review the selected tasks, submitted text, routes and estimates. Within explicit authorization, send the same JSON to `orbit team --approve DIGEST --follow --results`. The launcher registers a separate worker and a single-use grant per task. It reports session IDs and changes on stderr and returns a JSON summary on stdout. Omit `--results` for metadata only. Use the launcher's `link session SESSION_ID` for a specific session.
 
-`orbit team --auto --results` and `orbit team --approve DIGEST --follow --results` remain supported.
+### Control the team queue
 
-To start without blocking the chat, send the same tasks JSON to `orbit team --start-now`. Use `orbit team --enqueue` to queue it, `--queue-status` to inspect, and `--queue-pause` or `--queue-resume` to hold or release the queue. `--enqueue` only stages work: nothing starts, and a staged or paused queue is never auto-started. `--start-now` or `--queue-resume` explicitly starts a consumer that exits after a bounded idle period (10 minutes without progress). Work waiting on dependencies is woken automatically when a prerequisite is finished with `orbit complete` only if it was started that way. Otherwise run `--queue-resume` (or `--start-now`) again. To change queued work, send exactly `{"brief":"replacement text"}` on stdin to `orbit team --steer TASK`. `replaced_queued` means the not-yet-dispatched brief was replaced in place. `followup_queued` means the worker had already been dispatched, so it is unchanged and a new follow-up task was queued. Neither delivers text to a running worker, and if the consumer is idle you must run `--queue-resume` for the follow-up to start. **Queued** means accepted but not started. **Delivered** means the worker received it. Orbit reports only real sessions. A team subscription grant does not authorize the agent harness for real checkout tasks.
+Automatic commands accept **tasks and optional roles only**. Use existing pending task IDs. Orbit reads the exact routes from the selected project's authorization. To preview the selection without launching, run this example after creating `parser` and `tests`.
 
-If interrupted, read `orbit monitor` and reconnect in the background using `orbit team --watch SESSION_ID OTHER_ID --results`. Check any blocked, stale or uncertain turn before attempting recovery. A finished turn can leave its runtime idle. **Result ready** means a candidate is available for review. Workers integrate authorized changes, test and record evidence. The coordinating agent triages the return and accepts that evidence. Preview the next batch after completing prerequisites. Existing session IDs stay attached to their tasks. Use approved session follow-ups for revisions.
+```sh
+batch='{"tasks":{"parser":"Propose a parser for unsigned decimal integers. Reject whitespace.","tests":"Draft boundary tests for parse_uint(text)."},"roles":{"parser":"build","tests":"test"}}'
+printf '%s\n' "$batch" | python3 "$orbit_cli" --root "$workspace" team --recommend
+python3 "$orbit_cli" --root "$workspace" team --queue-status
+```
+
+After reviewing the selection and the whole queue, choose one dispatch mode. Pipe the same `batch` to the chosen command in place of `--recommend`.
+
+| Command | Effect |
+| --- | --- |
+| `team --start-now` | Queue the batch and wake the project consumer unless paused. Return immediately. |
+| `team --enqueue` | Add the batch without starting a consumer. **An already running consumer can pick it up.** For a guaranteed hold, pause first or use `backlog plan` without starting. |
+| `team --auto --results` | Run the selected ready work in the foreground and wait for candidates. This bypasses the background queue, so a queue pause does not hold it. |
+
+Use `team --queue-pause` to hold new dispatches. Existing sessions continue. Inspect `team --queue-status` before `team --queue-resume`, which releases the entire project queue. The consumer can exit after ten idle minutes without progress and no active session. Completing a dependency with `orbit complete` wakes waiting work only when the queue is armed, unpaused and authorized.
+
+To steer, send `{"brief":"replacement text"}` on stdin to `team --steer TASK`. A `replaced_queued` response keeps the same position. A `followup_queued` response identifies a separate task that waits for the earlier session. Neither response means a running worker received new instructions. Check the queue and explicitly resume if needed.
+
+After an interruption, check `monitor`, `team --status` and `team --queue-status`. Use `team --watch SESSION_ID OTHER_ID --results` with actual IDs to reconnect. A finished turn may leave its runtime idle. Inspect candidates privately, route authorized integration and checks separately, and record evidence. Reconcile uncertain turns before retrying. See [which process to monitor](operations.md#which-process-to-monitor).
 
 ## Backlog and milestones
 
@@ -95,8 +113,10 @@ python3 "$orbit_cli" --root "$workspace" backlog resume
 
 Run each command separately with the installed launcher and `--root PROJECT`. Planning saves tasks without starting workers.
 
-- Plan up to 64 tasks per batch and 500 tasks total per backlog. Put prerequisites in the same or an earlier batch.
-- Use `backlog status` to inspect progress and `backlog start` to explicitly queue the backlog under existing authorization. Add `--milestone M1` to either command to select one milestone. Check `waiting_outside_selection`, conflicts and deferred tasks. Other work already in the queue can still run. If workers are disabled, offer setup and wait for authorization.
+- Supply `id`, `title` and a self-contained `brief` per task. Add `role`, `scopes`, `dependencies`, `milestone` and `acceptance` as needed. A role omitted during planning is inferred. Keep briefs within 11,500 UTF-8 bytes each and requests within 1,000,000 bytes. Titles, milestones and acceptance text allow 200, 120 and 4,000 characters respectively.
+- Plan up to 64 tasks per batch and 500 total. Put prerequisites in the same or an earlier batch or use existing ledger tasks. Identical submissions are safe to retry. A changed definition for an existing ID rejects the batch. Use steering for queued changes. The team queue has a separate 500-entry limit, including retained entries.
+- `backlog status` reports ledger counts separately from phases. Inspect `waiting_on`, `scope_conflicts`, `integrity`, `session` and `next` before acting. If an interrupted plan has missing ledger records, retry the original batch. Resolve a changed plan or mismatched ledger before starting.
+- Use `backlog status` to inspect progress and `backlog start` to explicitly queue the backlog under existing authorization. Add `--milestone M1` to either command to select one milestone. Check `waiting_outside_selection`, conflicts and deferred tasks. Dependents enter the queue up front and wait for completed prerequisites. Other approved work already in the queue can still run. If separate staged work blocks start, inspect the entire queue before authorizing its release. If workers are disabled, offer setup and wait for authorization.
 - `backlog pause` and `backlog resume` control new dispatch across the whole project queue, including other milestones. Pause leaves dispatched sessions intact. Starting while paused preserves the hold. Steer queued work with `team --steer TASK`.
 - A finished worker turn returns a candidate for review. Check the task and owner in `monitor`. Reuse its active `claim` or, for a ready unassigned task, take the claim from `assign TASK AGENT` with an eligible registered agent. Assignment alone starts nothing. Route integration and checks to authorized workers.
 - Have the worker record the checked workspace file with `evidence TASK RELATIVE_PATH --claim CLAIM`. Review the evidence against acceptance criteria before `complete TASK --claim CLAIM`. Confirm completed status in `monitor` before reporting verified completion. An active queue can then dispatch eligible dependents.

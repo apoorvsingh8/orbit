@@ -22,7 +22,7 @@ On Windows, use `python` and run the foreground dashboard command printed by set
 
 > Read this project's Orbit workspace and existing instructions. Pick one unfinished task or propose a small next task. Show me its scope, what success looks like, and where the evidence will go. Pause for a decision before running a managed worker or making the proposed change.
 
-Open **Workspace** to see tasks, workflows, sessions, and decisions for the selected project. Check the project name before acting. If the dashboard is empty, have the agent record the agreed task and its scope. Use **Tasks** to inspect its assignment and evidence. Start with [everyday prompts and examples](everyday-work.md).
+Open **Workspace** to see tasks, workflows, sessions, and decisions for the selected project. Check the project name before acting. If the dashboard is empty, have the agent record the agreed task and its scope. Use **Tasks** to inspect its assignment and evidence, **Kanban** to follow dependencies and **Sessions** for worker status. See the [dashboard map](v18-workspace.md#dashboard-map). Start with [everyday prompts and examples](everyday-work.md).
 
 ## Minutes 6–10 · Review the next action and save a handoff
 
@@ -54,10 +54,23 @@ python3 "$orbit_cli" --root "$workspace" complete draft --claim "$claim"
 python3 "$orbit_cli" --root "$workspace" monitor
 ```
 
-The monitor shows `draft` completed, with the artifact digest in `resume`. To see it in the dashboard, open the reported URL and visit **Tasks**. Stop that dashboard when you are finished.
+The monitor shows `draft` completed, with the artifact digest in `resume`. To try planning without launching workers, use the same shell.
+
+```sh
+printf '%s\n' '{"tasks":[{"id":"review","title":"Review brief","brief":"Check the brief against the agreed scope.","dependencies":["draft"],"milestone":"M1","role":"review","acceptance":"A reviewer records a verdict."}]}' \
+  | python3 "$orbit_cli" --root "$workspace" backlog plan
+python3 "$orbit_cli" --root "$workspace" backlog status --milestone M1
+```
+
+On macOS or Linux, open the dashboard below. Visit **Kanban** to compare the completed draft with the ready review. This example uses `--plans none`, so no subscription worker is enabled.
 
 ```sh
 python3 "$install_dir/setup.py" dashboard open --workspace "$workspace" --port 0 --no-browser
+```
+
+When you finish inspecting it, stop that dashboard.
+
+```sh
 python3 "$install_dir/setup.py" dashboard stop --workspace "$workspace"
 ```
 

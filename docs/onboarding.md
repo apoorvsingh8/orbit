@@ -40,7 +40,7 @@ Setup prints JSON with `workspace`, `install_dir`, `project.project_id`, and the
 
 The dashboard's workspace settings save preferences only. To execute a queued review or mission, separately configure the provider, worker grant, workspace budgets and exact approved request. Dispatch requires explicit execute mode. Setup does not sign into an account, download models, install a background monitor, or substitute another provider. [Missions](missions.md) · [Operations](operations.md)
 
-Follow the [first workflow](first-workflow.md) to assign a real task and record independent evidence with the installed launcher. Open **Orchestrator** to draft a managed goal from the browser and follow the [command guide](commands-v1.md) for separate approval, scoped grants and verification.
+Follow the [first workflow](first-workflow.md) to assign a real task and record independent evidence with the installed launcher. Open **Goals** to draft a managed goal from the browser and follow the [command guide](commands-v1.md) for separate approval, scoped grants and verification.
 
 ## Guided setup
 

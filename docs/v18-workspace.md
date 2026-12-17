@@ -1,6 +1,34 @@
 # Unified workspace and provider continuity
 
-Open **Workspace** after setup and select an enrolled project. The catalog brings together managed workflows, worker sessions, tasks, and attention items. A settled task and a provider’s observed activity have different meanings. Check the source, timestamp, and freshness before using presence as evidence of progress.
+Open **Workspace** after setup. Check the project selector in the header, especially before approving work. The catalog brings together managed workflows, worker sessions, tasks, and attention items. A settled task and a provider’s observed activity have different meanings. Check the source, timestamp, and freshness before using presence as evidence of progress.
+
+## Dashboard map
+
+Use the sidebar on a wide screen or **Menu** on smaller screens. A link to a nested page opens its section. Collapsing the section keeps the current page visible. Use Tab to move, Enter or Space to toggle a section, and Escape to close the expanded section on desktop or dismiss the mobile menu.
+
+| Section | Destinations |
+| --- | --- |
+| Work | **Workspace** shows decisions, current work, next tasks and evidence. **Inbox** collects decisions. **Tasks** opens the list, **Kanban** the board and **Sessions** the recorded chats and workers. Use **Goals** for repository workflows and **Results** for outputs. |
+| Review & insights | **Review** for repository proposals and independent checks, **Evidence** for task artifacts and release receipts, **Metrics** for counts and detailed status, **Portfolio** for enrolled projects and shared capacity. |
+| Operations | **Missions**, **Queue**, **Automation**, **Agent activity**, **Desktop sync**, **Blockers**, **Recovery** and **Budgets**. The dispatch queue here is separate from the team worker queue. |
+| Resources | **Agents**, **Capabilities**, **Marketplace** and **Knowledge**. |
+| Manage | **Projects** for the project directory and **Settings** for workspace preferences, subscriptions and setup. |
+
+### Read a Kanban card
+
+Switch between **List**, **Kanban** and **Dependencies** in Tasks. Search by title, task ID, agent, milestone, role, worker session, provider or model. Status filters narrow the view. The board reads recorded state. There is no drag-to-complete action.
+
+| Column | What to check |
+| --- | --- |
+| Backlog / Waiting | Check the named prerequisites and open task details for dependencies in other milestones. |
+| Ready | A task can be ready, queued or paused. Check whether a worker has actually received a turn. |
+| In progress | Inspect the assignment, heartbeat or session. A dispatch or an assignment alone cannot verify current execution. |
+| Review | Inspect the candidate or failure and any independent checks. Resolve uncertain effects before retrying. |
+| Done | The ledger records completion. Open task details to inspect the evidence. |
+
+A planned role can appear before dispatch. In **Sessions**, filter by recorded type and compare the selected model with any observed result. A tracked coordinating chat has type **Orchestrator**. See [session types](native-sessions.md#session-types) and [the team queue controls](everyday-work.md#control-the-team-queue).
+
+## Workspace commands
 
 The command line uses the same workspace selection and approval rules as the dashboard. Commands take a JSON object on standard input. For example, this lists attention items in the selected root.
 

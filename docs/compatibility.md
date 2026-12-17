@@ -1,15 +1,15 @@
 # Upgrade to Orbit
 
-Project OS is now **Orbit by Keel Labs**, or **Orbit** for short. The v1.9 distribution is `Orbit-v1.9.zip`. Existing v1.8 Orbit installations use the same paths and launchers. Use `orbit` in new commands. Existing scripts can keep using the supported `project-os` launcher.
+Project OS is now **Orbit by Keel Labs**, or **Orbit** for short. Use the reviewed archive for your chosen release. Existing installations keep the same paths and launchers. Use `orbit` in new commands. Existing scripts can keep using the supported `project-os` launcher.
 
 ## Keep the same workspace and installation
 
-Verify the SHA-256 of `Orbit-v1.9.zip` against its release metadata. Keep the intact archive and extract a copy to a fresh folder. For the first switch from a pre-Orbit installation, run the **extracted Orbit** setup script and point it at the existing installation.
+Verify the SHA-256 of `Orbit.zip` against its release metadata. Keep the intact archive and extract a copy to a fresh folder. For the first switch from a pre-Orbit installation, run the **extracted Orbit** setup script and point it at the existing installation.
 
 ```sh
 orbit_extract="/absolute/path/to/extracted/orbit"
 existing_install="$HOME/.local/share/project-os"
-orbit_zip="/absolute/path/to/Orbit-v1.9.zip"
+orbit_zip="/absolute/path/to/Orbit.zip"
 reviewed_sha256="REVIEWED_ARCHIVE_SHA256"
 python3 "$orbit_extract/setup.py" installation update \
   --install-dir "$existing_install" --archive "$orbit_zip" --sha256 "$reviewed_sha256"

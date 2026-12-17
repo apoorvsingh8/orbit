@@ -1,5 +1,7 @@
 # Orbit host telemetry and service lifecycle
 
+The examples use the project-local Codex skill. Check the manager path first. If the skill is absent or preserved from another version, set `manager` to the reviewed toolkit’s `workstreams/OS02/project-orchestrator/monitor_service.py`. Use a user-wide skill path only when that installation was explicitly chosen.
+
 The monitor can report two independent signals. Desktop state and attention come from an approved endpoint that owns the existing Desktop threads. Persisted activity comes from the latest reported source update time read over the selected metadata transport. One signal can be available while the other is stale or unavailable.
 
 ## Persisted activity preview
@@ -21,7 +23,7 @@ The monitor can report two independent signals. Desktop state and attention come
 3. Use the existing per-user LaunchAgent and retain the known-good executable and checkout for rollback. From the logged-in user's session, use a distinct verified candidate executable for an upgrade. Pass any existing alternate definition directory with `--agents-dir` before the subcommand.
 
    ```sh
-   manager="$HOME/.agents/skills/project-orchestrator/monitor_service.py"
+   manager="$workspace/.agents/skills/project-orchestrator/monitor_service.py"
    python3 -B "$manager" --root "$workspace" upgrade --binary "$candidate" \
      --expect-activity-source codex_app_server_stdio --wait-seconds 120
    "$candidate" --root "$workspace" host-sync status

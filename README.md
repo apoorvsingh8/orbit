@@ -4,14 +4,14 @@
 
 **Keep working in your coding agent.** Orbit brings tasks, approvals, and evidence into one local workspace. Start from the project you already have open in Codex or Claude Code. Open the dashboard when you need to review a decision, inspect a run, or verify an artifact.
 
-[Get started](START-HERE.md) · [First ten minutes](docs/quickstart.md) · [Everyday work](docs/everyday-work.md) · [MIT License](LICENSE)
+[Get started](START-HERE.md) · [First ten minutes](docs/quickstart.md) · [Everyday work](docs/everyday-work.md) · [Dashboard map](docs/v18-workspace.md#dashboard-map) · [MIT License](LICENSE)
 
 ## What you can do
 
 | Workflow | What Orbit gives you |
 | --- | --- |
 | **Plan and delegate** | Turn a goal into deliverables, dependencies, and acceptance checks. Assign workers with a defined scope and review the exact plan before execution. |
-| **Follow the work** | See workflow conversations, worker sessions, tasks, and approvals in one workspace. Switch among explicitly enrolled projects. |
+| **Follow the work** | See workflow conversations, worker sessions, tasks, and approvals in one workspace. Switch among projects discovered through the same installation or linked explicitly. |
 | **Continue across providers** | Preapprove an exact alternate subscription route. Orbit can switch eligible managed work when fresh quota evidence shows the primary route is blocked. |
 | **Verify delivery** | Review candidates and independent checks, then trace the result back to its inputs, approvals, and artifact hashes. |
 
@@ -35,9 +35,16 @@ python3 setup.py --workspace "/absolute/path/to/project" --plans none
 
 ## Run a project
 
-1. In your existing coding-agent conversation, describe the outcome and what the agent may touch. Ask it to propose the next bounded task and evidence before acting.
-2. Review the workspace and exact scope in the local dashboard when you need to inspect a decision. For a managed worker, review the provider, model and budget, then authorize the exact job. Try the [offline workflow](docs/first-workflow.md#try-a-full-offline-run) first if you want a practice run.
-3. Verify the artifact and return to the same conversation to resume. If a run's outcome is uncertain, inspect its receipt before requesting another execution.
+Try this in the conversation where you set up Orbit.
+
+> Resume this project. Plan a milestone for the parser and its tests. Show dependencies, acceptance checks and the models that would handle the work. Wait before launching anything.
+
+1. **Check the project.** Use the project selector in the dashboard header or ask for the project ID and root in chat. [Connected projects](docs/onboarding.md#one-dashboard-for-several-projects) keep separate permissions.
+2. **Review the plan.** Ask for a [backlog](docs/everyday-work.md#backlog-and-milestones) for a series of tasks or [Goals](docs/everyday-work.md#goals-from-chat) for a repository workflow. Planning a backlog starts no workers.
+3. **Choose how work runs.** Use manual tracking on any supported platform. On a Mac, review [exact worker routes and limits](docs/onboarding.md#automatic-workers-from-chat) before enabling automatic delegation. A subscription worker returns a candidate. Applying and testing changes in a checkout requires separate authority.
+4. **Check the outcome.** Open **Kanban** for dependencies, **Sessions** for worker types and models, **Inbox** for decisions and **Results** for outputs. A returned candidate still needs review. Verify the evidence before completing a task.
+
+Try the [offline workflow](docs/first-workflow.md#try-a-full-offline-run) to practice without an account.
 
 From a checkout, run `./orbit --root WORKSPACE console`. For an installed copy, set `install_dir` and `workspace` from the setup receipt and use the launcher's full path.
 

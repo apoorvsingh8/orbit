@@ -4,9 +4,13 @@
 | --- | --- |
 | **Toolkit** | The Orbit program, dashboard and bundled guides installed at `install_dir`. Multiple workspaces can use one installation. |
 | **Workspace** | The project directory selected at setup. Its `.project-os` state records Orbit activity for that project. |
-| **Project ID** | The recorded identity of a workspace. An enrollment gives a dashboard an explicit route to another project authorized by its operator. |
+| **Project ID** | The recorded identity of a workspace. The same installation can discover peer projects. Explicit enrollment also links projects. Permissions stay scoped to each workspace. |
 | **Workspace item** | A catalog entry such as a task, workflow, session, or decision. Its exact ID identifies the record within the selected project. |
 | **Task** | A unit of work with an outcome, dependency, scope, assignee or status. |
+| **Backlog** | Planned ledger tasks with private briefs, dependencies and optional milestones. Planning starts no worker. |
+| **Team queue** | The project’s shared queue for authorized worker briefs. It has separate controls from the service dispatch queue. |
+| **Kanban** | A read-only view of waiting, ready, in-progress, review and completed work. |
+| **Session type** | A worker’s recorded first role or the explicitly tracked coordinating chat. Unknown types appear as Unclassified. |
 | **Claim** | The exact ID for a current task assignment. Use it to report progress, evidence, and completion on that assignment. |
 | **Workflow or plan** | A goal translated into jobs, dependencies, and checks. A revision and digest identify the version under review. |
 | **Provider and model** | The selected execution service and exact model on that route. A local account label, worker, model, and provider supply different parts of the route. |

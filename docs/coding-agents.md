@@ -17,6 +17,14 @@ Existing workspace-local files may be reported as preserved or blocked. Keep you
 
 When the agent needs to clarify what you meant, give the answer in the same conversation. Ask it to reload the durable task or workflow after a dashboard decision so it can continue from the approved revision. If your old chat is unavailable, start in the same project folder and give the new agent the workspace ID, the task or workflow ID, and the last evidence path. See [item and approval links](dashboard-links.md).
 
+## Delegate work from chat
+
+> Track this conversation for the current project. Plan the documentation change and its independent review as two tasks. Show the milestone, worker routes and evidence needed. Wait for my decision.
+
+Ask the agent to use `team --track` with a verified chat reference and `backlog plan` for new tasks. Verify the project ID and [Kanban cards](v18-workspace.md#read-a-kanban-card). On macOS, `team --models` inspects catalogs and `team --recommend` previews the route for existing tasks under saved authorization. See [automatic setup](onboarding.md#automatic-workers-from-chat). A saved preference alone does not authorize a worker.
+
+After you agree to start, the coordinator can queue the approved milestone and stay available in chat. Ask for the task, actual session ID, type, model, state and remaining check. Subscription workers receive self-contained briefs and return candidates. Route checkout work to a separately authorized worker. See [how to pause, steer or reconnect](everyday-work.md#control-the-team-queue).
+
 ## Ask Orbit to run a managed worker
 
 Your current agent conversation and an Orbit-managed worker have separate boundaries. To run a managed worker, review the exact supported provider, full model ID, permitted paths, resource limits, and evidence expected. Register an eligible worker, then authorize the exact reviewed action. Choose an expiry suited to the task. Review candidate output and independent verification before publication.

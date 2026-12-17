@@ -1,5 +1,7 @@
 # Run the Orbit monitor on macOS
 
+The examples use the project-local Codex skill. Check the manager path first. If the skill is absent or preserved from another version, set `manager` to the reviewed toolkit’s `workstreams/OS02/project-orchestrator/monitor_service.py`. Use a user-wide skill path only when that installation was explicitly chosen.
+
 Use an initialized workspace and a trusted local `orbit` executable. Existing definitions may continue to use the compatible `project-os` launcher. Start a background monitor only when the owner authorizes activation for that workspace. Run the manager as the logged-in user from their macOS GUI session. It uses that user's launchd domain and needs no sudo.
 
 Set the workspace, executable, and manager paths for this installation.
@@ -7,7 +9,7 @@ Set the workspace, executable, and manager paths for this installation.
 ```sh
 workspace="/absolute/path/to/workspace"
 binary="/absolute/path/to/orbit"
-manager="$HOME/.agents/skills/project-orchestrator/monitor_service.py"
+manager="$workspace/.agents/skills/project-orchestrator/monitor_service.py"
 account="$(id -un)"
 python3 -B "$manager" --root "$workspace" --user "$account" status
 python3 -B "$manager" --root "$workspace" --user "$account" install --binary "$binary"

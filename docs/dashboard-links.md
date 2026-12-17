@@ -4,7 +4,7 @@ Ask Orbit for a link when you want to inspect a particular item in the dashboard
 
 ## Get a local link
 
-Use the full installed launcher path and the workspace path from setup. For a custom toolkit, add `--install-dir "$install_dir"`. Use `--project ENROLLMENT_ID` to target an explicitly enrolled workspace from its anchor project. Avoid composing links from a path, runtime URL, or display title. Use the exact ID returned by Orbit.
+Use the full installed launcher path and the workspace path from setup. For a custom toolkit, add `--install-dir "$install_dir"`. Use `projects list` from the current root and pass `--project ID` to `link` for a connected peer. Verify the project and target before sharing. Avoid composing links from a path, runtime URL, or display title. Use the exact ID returned by Orbit.
 
 ```sh
 python3 "$orbit_cli" --root "$workspace" link task draft --install-dir "$install_dir"
@@ -30,6 +30,10 @@ python3 "$orbit_cli" --root "$workspace" link approval "$grant_id" \
 ```
 
 A deliverable link can open the exact verified preview. A quality evidence link can open the exact check receipt. A governed artifact evidence link shows the verified artifact's identity and status. A workflow decision link shows the question and opens its parent conversation.
+
+## Open a board or a filtered view
+
+Use **Kanban** in the sidebar or the mobile **Menu**. For a board link, open the intended project directly using its verified dashboard URL and use the fragment `#tasks/board` or `#tasks/board/review`. The list and dependency views use `#tasks/list` and `#tasks/graph`. Search text stays local to the page. Verify the selected project and expected cards in a fresh tab before sharing. Use `link task TASK_ID` for an individual task with a project-bound identity.
 
 ## Check the target before acting
 

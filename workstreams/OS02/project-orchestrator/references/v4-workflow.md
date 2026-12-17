@@ -1,5 +1,7 @@
 # Orbit missions and background sync
 
+The examples use the project-local Codex skill. Check the manager path first. If the skill is absent or preserved from another version, set `manager` to the reviewed toolkit’s `workstreams/OS02/project-orchestrator/monitor_service.py`. Use a user-wide skill path only when that installation was explicitly chosen.
+
 ## Start a mission from one instruction
 
 Use a workspace with an approved scope, exact artifact paths and acceptance checks, eligible workers, and existing provider authorization. Use a named policy to reuse those constraints across requests.
@@ -21,7 +23,7 @@ The per-user macOS service owns the timed Orbit monitor. Configure an explicitly
 For a verified Desktop endpoint, require a fresh monitor tick and a new Desktop sample for every registered thread during activation. Keep the previous executable and its checkout until acceptance. For the existing project, preserve any alternate definition directory by passing the same `--agents-dir` before the subcommand.
 
 ```sh
-manager="$HOME/.agents/skills/project-orchestrator/monitor_service.py"
+manager="$workspace/.agents/skills/project-orchestrator/monitor_service.py"
 python3 -B "$manager" --root "$workspace" upgrade --binary "$candidate" \
   --expect-host-source codex_desktop --wait-seconds 120
 "$candidate" --root "$workspace" service status

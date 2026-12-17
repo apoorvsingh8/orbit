@@ -1,4 +1,6 @@
-# v0.6–1.0 integration status
+# Historical integration status for v0.6–1.0
+
+This page preserves earlier release evidence. For current guidance see the [dashboard map](v18-workspace.md#dashboard-map), [backlog and team workflows](everyday-work.md), [automatic route setup](onboarding.md#automatic-workers-from-chat) and [operations](operations.md).
 
 This matrix records implementation and verification separately. A runtime feature counts as tested when its public path has been exercised with the stated evidence.
 
