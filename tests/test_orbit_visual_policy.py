@@ -220,7 +220,7 @@ SURFACE_PROBES = r"""
     async function checkDashboardRoutes(visualMode, width) {
       for (const route of [...navRoutes, 'settings/subscriptions']) {
         await evaluate(`location.hash = ${JSON.stringify(route)}`);
-        const active = JSON.stringify('#' + route.split('/')[0]);
+        const active = JSON.stringify('#' + (route === 'tasks/board' ? route : route.split('/')[0]));
         await waitFor(`Array.from(document.querySelectorAll('#primary-nav [aria-current="page"]'))
           .some(node => node.getAttribute('href') === ${active})`, 'active route: ' + route);
         await checkEdges(`dashboard ${route} ${visualMode} ${width}`);

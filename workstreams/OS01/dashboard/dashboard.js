@@ -668,7 +668,7 @@ function missionRouteId() {
 
 function render() {
   const [page] = route();
-  if (page === "tasks" && taskRouteView()) consoleTaskView = taskRouteView();
+  if (page === "tasks") consoleTaskView = taskRouteView() || "list";
   const emptyProject = snapshot && [snapshot.tasks, snapshot.missions, snapshot.queue, snapshot.releases]
     .every((rows) => list(rows).length === 0) && list(automationPlans()).length === 0;
   const starter = page === "overview" && emptyProject;
@@ -676,7 +676,7 @@ function render() {
   const [title, description] = starter
     ? ["Welcome to Orbit", "Start with a task or review your coding plans."]
     : pages[page];
-  orbitNavigation.updateCurrent(page);
+  orbitNavigation.updateCurrent(page, consoleTaskView);
   byId("page-title").textContent = title;
   const intro = byId("page-description");
   intro.hidden = !description;

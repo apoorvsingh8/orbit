@@ -1,5 +1,10 @@
 "use strict";
 
+function navigationRoute(page, taskView) {
+  if (page === "tasks" && taskView === "board") return "tasks/board";
+  return page === "onboarding" ? "settings" : page;
+}
+
 function createOrbitNavigation() {
   const get = (id) => document.getElementById(id);
   const sidebar = get("sidebar");
@@ -44,7 +49,8 @@ function createOrbitNavigation() {
     group.panel.setAttribute("aria-hidden", String(!expanded));
   }
 
-  function updateCurrent(page) {
+  function updateCurrent(route, taskView) {
+    const page = navigationRoute(route, taskView);
     if (routePage === page) return;
     routePage = page;
     for (const group of groups) restoreCurrentChild(group);
@@ -55,7 +61,7 @@ function createOrbitNavigation() {
     for (const group of groups) {
       const current = Boolean(group.panel.querySelector('[aria-current="page"]'));
       group.container.toggleAttribute("data-current", current);
-      setExpanded(group, current || group.toggle.getAttribute("aria-expanded") === "true");
+      setExpanded(group, current);
     }
   }
 
@@ -73,14 +79,19 @@ function createOrbitNavigation() {
     } else {
       const focusedInDrawer = drawer.contains(document.activeElement);
       closeDrawer("resize");
-      sidebar.insertBefore(nav, sidebar.querySelector(".sidebar-note"));
+      sidebar.append(nav);
       if (focusedInDrawer) (nav.querySelector('[aria-current="page"]') || nav.querySelector("a")).focus();
     }
   }
 
   for (const group of groups) {
     group.toggle.addEventListener("click", () => {
-      setExpanded(group, group.toggle.getAttribute("aria-expanded") !== "true");
+      const opening = group.toggle.getAttribute("aria-expanded") !== "true";
+      // Keep the active destination visible even when another section takes its place.
+      for (const other of groups) {
+        if (other !== group && other.toggle.getAttribute("aria-expanded") === "true") setExpanded(other, false);
+      }
+      setExpanded(group, opening);
     });
     group.container.addEventListener("keydown", (event) => {
       if (drawer.open || event.key !== "Escape" || group.toggle.getAttribute("aria-expanded") !== "true") return;
