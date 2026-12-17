@@ -305,7 +305,7 @@ function consoleTaskControls() {
       const filter = byId("status-filter").value;
       history.replaceState(null, "", `#tasks/${id}${filter === "all" ? "" : `/${filter}`}`);
       render();
-      byId("command-center").querySelector(`button[aria-pressed="true"]`)?.focus();
+      byId("task-views").querySelector(`button[aria-pressed="true"]`)?.focus();
     });
     node.append(button);
   }
@@ -469,7 +469,6 @@ function renderCommandCenter(page) {
   if (page === "orchestrator") children.push(...renderOrchestrator(state));
   if (page === "projects") children.push(consoleProjects(), ...lifecyclePanels(state));
   if (page === "tasks") {
-    children.push(consoleTaskControls());
     const planned = plannedTaskRows(state);
     if (consoleTaskView === "list" && planned.length) {
       const plannedList = consoleCard("Planned tasks");

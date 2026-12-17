@@ -205,6 +205,13 @@ async function main() {
         await check(`${label}: tasks page shows dependency blocking`, async () => {
           await go(page, "#tasks");
           await page.waitForSelector("#task-list", { state: "visible" });
+          const switcher = page.getByRole("group", { name: "Task view" });
+          assert(await switcher.evaluate(node => node.getBoundingClientRect().bottom <= document.querySelector("#task-list").getBoundingClientRect().top));
+          await switcher.getByRole("button", { name: "Kanban" }).click();
+          await page.locator(".task-kanban").waitFor();
+          assert.equal(await page.locator("#page-title").innerText(), "Kanban");
+          await switcher.getByRole("button", { name: "List" }).click();
+          await page.locator("#task-list").waitFor();
           const body = await page.locator("#task-list").innerText();
           assert(/Prepare the base fixture/.test(body) && /Build on the base fixture/.test(body), "seeded task titles not listed");
           await page.locator("#status-filter").selectOption("blocked");
@@ -222,14 +229,16 @@ async function main() {
           await page.waitForSelector('#workspace-v18 a[href="#orchestrator/new"]', { state: "attached" });
           const text = await page.locator("#workspace-v18").innerText();
           assert(/goal-qa/.test(text), "workspace summary does not name the disposable project");
-          // "Tasks · N" is rendered from the two seeded tasks (workspace-v18.js renderWorkspaceOverview).
-          assert(/Tasks · 2/.test(text), "workspace summary does not count the two seeded tasks");
+          const boardLink = page.locator('#workspace-v18 a[href="#tasks/board"]');
+          assert.equal(await boardLink.innerText(), "Task board · 2", "board link should count both seeded tasks");
+          assert.equal(await page.locator("#workspace-v18 .project-progress progress").getAttribute("max"), "2");
           await shot(page, `${label}-workspace`);
           await go(page, "#sessions");
           assert.equal((await page.locator("#page-title").innerText()).trim(), "Sessions");
-          const surface = await page.evaluate(() => ["workspace-v18", "conversation-v17", "command-center"]
-            .some((id) => { const el = document.getElementById(id); return el && !el.hidden && el.innerText.trim().length > 0; }));
-          assert(surface, "sessions route rendered no session surface");
+          await page.locator("#command-center .session-results").waitFor();
+          for (const name of ["Prepare the base fixture", "Build on the base fixture"]) {
+            await page.locator("#command-center").getByRole("button", { name, exact: true }).waitFor();
+          }
           await shot(page, `${label}-sessions`);
         });
 

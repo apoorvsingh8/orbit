@@ -103,7 +103,7 @@
   <main id="main" tabindex="-1">
     <header class="topbar">
       <div class="workspace-control">
-        <label id="project-control" class="project-control" hidden>Project
+        <label id="project-control" class="project-control" hidden><span>Project</span>
           <select id="project-select" aria-label="Switch project"><option value="">Current project</option></select>
         </label>
         <span class="workspace" id="workspace">Workspace</span>
@@ -137,9 +137,11 @@
       <section class="metrics" id="metrics" aria-label="Project summary" hidden></section>
       <section id="task-panel" class="panel" aria-labelledby="task-title" hidden>
         <header class="panel-heading">
-          <div><h2 id="task-title">Tasks</h2><p id="task-count" aria-live="polite"></p></div>
+          <h2 id="task-title">Tasks</h2>
+          <div id="task-views" hidden></div>
+          <p id="task-count" aria-live="polite"></p>
           <div class="filters">
-            <label>Search tasks<input id="search" type="search" placeholder="Title, ID, agent, milestone, or role"></label>
+            <label>Search tasks<input id="search" type="search" placeholder="Title, ID, role…" title="Search by title, ID, agent, milestone, role, session, provider or model"></label>
             <label>Status<select id="status-filter">
               <option value="all">All statuses</option><option value="ready">Ready</option>
               <option value="assigned">Assigned</option><option value="stale">Stale heartbeat</option>

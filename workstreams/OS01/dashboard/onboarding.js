@@ -178,11 +178,10 @@ function codingPlanForm(context) {
   const writable = record.writable === true && typeof record.csrf_token === "string" && Boolean(record.csrf_token);
   const layout = element("div", null, "settings-grid");
   const panel = element("section", null, "panel settings-main");
-  panel.append(pageLink("Open setup guide", "#onboarding"));
   const form = element("form", null, "settings-form");
   const fieldset = element("fieldset", null, "plan-fieldset");
   const legend = element("legend", "Coding plans");
-  fieldset.append(legend, element("p", "Choose your coding plans.", "subtle"));
+  fieldset.append(legend);
   const choices = element("div", null, "plan-choices");
   const inputs = new Map();
 
@@ -221,8 +220,10 @@ function codingPlanForm(context) {
   const select = element("select");
   select.addEventListener("change", () => { draft.preferred_worker = select.value || null; });
   preferred.append(select);
-  form.append(preferred, element("p", "Save your plans, then authorize automatic workers in your coding chat.", "subtle"));
-  form.append(copyRequest("Copy worker setup request",
+  form.append(preferred);
+  const workerSetup = element("div", null, "settings-worker-setup");
+  workerSetup.append(element("p", "Save your plans, then authorize automatic workers in your coding chat.", "subtle"));
+  workerSetup.append(copyRequest("Copy worker setup request",
     "Review this Orbit project's saved coding plans. Confirm exact subscription models and a total turn allowance with me. Use installed setup.py --team-route PLAN=MODEL --team-turns COUNT for approved routes only. For Claude verify Usage credits are disabled before adding --claude-credits-off. Check team --status and report the result here.",
     "Worker setup request copied."));
   const actions = element("div", null, "settings-actions");
@@ -245,9 +246,9 @@ function codingPlanForm(context) {
 
   const tips = element("section", null, "panel settings-next");
   const header = element("header", null, "panel-heading");
-  header.append(element("h2", "Next steps"));
+  header.append(element("h2", "Next steps"), pageLink("Open setup guide", "#onboarding"));
   const content = element("div", null, "plan-next-body");
-  tips.append(header, content);
+  tips.append(header, content, workerSetup);
   layout.append(panel, tips);
 
   function update() {

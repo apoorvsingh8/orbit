@@ -295,6 +295,7 @@ function renderV17Dependencies(state, projection) {
 
 function renderV17PortfolioUsage(state, projection) {
   const card = consoleCard("Shared capacity", "Shared caps apply alongside project grants.");
+  card.classList.add("portfolio-usage");
   const metrics = [["cost_microusd", "Cost, µUSD"], ["tokens", "Tokens"], ["wall_seconds", "Time, seconds"], ["slots", "Worker slots"]];
   if (projection.shared) {
     for (const [key, title] of [["limits", "Limits"], ["used", "Used"], ["reserved", "Reserved"]]) {

@@ -244,6 +244,11 @@ async function main() {
   seedProject();
   const origin = await startServer();
   browser = await launch(require("playwright"));
+  if (process.argv.includes("--density")) {
+    const measure = require("./density.cjs");
+    await measure({openPage, origin, screens, groups, failures, marker: BRIEF_MARKER});
+    return;
+  }
   for (const [width,height,theme] of [[1440,900,"light"],[375,812,"dark"],[1440,900,"dark"],
                                       [375,812,"light"],[320,568,"light"]]) {
     try { await exercise(origin,width,height,theme); }

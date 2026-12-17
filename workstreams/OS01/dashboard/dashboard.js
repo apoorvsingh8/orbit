@@ -295,9 +295,10 @@ function renderTasks() {
     name.append(taskButton(task));
     if (task.title && task.title !== task.id) name.append(element("span", task.id, "subtle"));
     const count = list(task.dependencies).length;
-    let context = task.agent || "—";
+    let context = task.agent;
     if (!task.agent && count) context = `${count} ${count === 1 ? "dependency" : "dependencies"}`;
-    row.append(name, badge(taskStatus(task)), element("span", context, "row-meta subtle"));
+    row.append(name, badge(taskStatus(task)));
+    if (context) row.append(element("span", context, "row-meta subtle"));
     return row;
   });
   root.replaceChildren(header, ...rows);
@@ -676,8 +677,19 @@ function render() {
   const [title, description] = starter
     ? ["Welcome to Orbit", "Start with a task or review your coding plans."]
     : pages[page];
+  byId("main").classList.toggle("analysis-view", [
+    "review", "evidence", "overview", "portfolio", "missions", "queue",
+    "automation", "activity", "desktop", "blockers", "recovery", "budgets"
+  ].includes(page));
   orbitNavigation.updateCurrent(page, consoleTaskView);
-  byId("page-title").textContent = title;
+  byId("page-title").textContent = page === "tasks" && consoleTaskView === "board" ? "Kanban" : title;
+  byId("task-title").classList.toggle("visually-hidden", page === "tasks");
+  const views = byId("task-views");
+  views.hidden = page !== "tasks";
+  if (!views.hidden && views.dataset.active !== consoleTaskView) {
+    views.replaceChildren(consoleTaskControls());
+    views.dataset.active = consoleTaskView;
+  }
   const intro = byId("page-description");
   intro.hidden = !description;
   intro.textContent = description || "";

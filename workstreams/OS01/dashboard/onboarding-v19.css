@@ -1,14 +1,14 @@
 .orbit-guide {
   display: grid;
-  gap: 18px;
+  gap: 12px;
   max-width: 650px;
   min-width: 0;
-  padding: clamp(16px, 4vw, 28px);
+  padding: clamp(12px, 2vw, 16px);
 }
 .orbit-guide h2, .orbit-guide p { margin: 0; }
 .orbit-guide fieldset {
   display: grid;
-  gap: 14px;
+  gap: 10px;
   min-inline-size: 0;
   margin: 0;
   padding: 0;
@@ -17,30 +17,33 @@
 .orbit-guide-progress ol {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
+  gap: 4px 12px;
   padding: 0;
   margin: 0;
   list-style: none;
   color: var(--muted);
-  font-size: .84rem;
+  font-size: 12px;
 }
 .orbit-guide-progress li { padding: 4px 0; }
 .orbit-guide-progress [aria-current="step"] {
-  color: var(--ink);
-  font-weight: 700;
+  font-weight: 600;
   padding-inline: 10px;
   border-radius: 999px;
   color: var(--success);
   background: var(--success-tint);
 }
-.orbit-guide-project { font-weight: 700; overflow-wrap: anywhere; }
-.orbit-guide-choices { display: grid; gap: 8px; }
-.orbit-guide-field { display: grid; gap: 6px; font-weight: 650; }
+.orbit-guide-project { font-weight: 600; overflow-wrap: anywhere; }
+.orbit-guide-choices { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr)); }
+.orbit-guide .orbit-guide-check { flex-wrap: nowrap; min-height: 36px; cursor: pointer; }
+.orbit-guide-check:has(:checked) { background: var(--success-tint); border-color: var(--success-line); }
+.orbit-guide-check span { min-width: 0; overflow-wrap: anywhere; }
+.orbit-guide-field { display: grid; gap: 6px; font-weight: 550; }
 .orbit-guide-field textarea {
   width: 100%;
   min-inline-size: 0;
   padding: 9px 11px;
   font: inherit;
+  font-weight: 450;
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--line-strong);
@@ -51,18 +54,22 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 6px;
+  padding: 7px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
 }
-.orbit-guide-check input { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--accent); }
+.orbit-guide-check input { flex: none; width: 16px; height: 16px; min-height: 0; margin: 0; accent-color: var(--accent); }
 .orbit-guide-detection { justify-content: space-between; }
 .orbit-guide-walkthrough {
-  padding: 10px 12px;
+  padding: 7px 10px;
   border: 1px solid var(--line);
   border-radius: 8px;
 }
 .orbit-guide-walkthrough p { margin-top: 8px; }
 .orbit-guide-status:not(:empty) { margin-bottom: 8px; }
 .orbit-guide [hidden] { display: none; }
+@media (max-width: 670px) {
+  .orbit-guide .orbit-guide-check { min-height: 44px; }
+  .orbit-guide-progress ol { gap: 4px 8px; }
+}
