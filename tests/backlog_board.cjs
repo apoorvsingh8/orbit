@@ -260,6 +260,66 @@ async function main() {
             assert.deepEqual(wide, [], "elements extend past the viewport");
           });
 
+          if (entry === "direct") {
+            await check(`${label}: model, type badges, filtered sessions, deep link and active workspace`, async () => {
+              assert.equal(await board.getByText(/Selected model:/).count(), 0);
+              // Simulate a redacted status response without starting a real subscription worker.
+              await page.route("**/api/v1/status*", async (route) => {
+                const response = await route.fetch();
+                const snapshot = await response.json();
+                Object.assign(snapshot.tasks.find(task => task.id === FIRST.id), {
+                  queue_session: "fixture-session", queue_state: "dispatched", session_type: "research",
+                  queue_provider: "codex-subscription", queue_model: "gpt-fixture-1"
+                });
+                await route.fulfill({ response, json: snapshot });
+              });
+              const labels = ["Research", "Build", "Design", "Review", "Test", "Documentation", "Orchestrator", "Unclassified"];
+              await page.route("**/api/console*", async (route) => {
+                const response = await route.fetch();
+                const data = await response.json();
+                const items = labels.map((label, index) => ({
+                  id: "fixture-" + index, provider: "codex-subscription", managed: index < 6, turns: [],
+                  status: "running", session_type: index < 7 ? label.toLowerCase() : undefined
+                }));
+                data.sessions = { available: true, items };
+                await route.fulfill({ response, json: data });
+              });
+              await page.locator("#refresh").click();
+              const worker = board.locator(".board-column-progress article");
+              await worker.getByText("Selected model: gpt-fixture-1", { exact: true }).waitFor();
+              assert(await worker.getByText("Provider: codex-subscription", { exact: true }).isVisible());
+              assert.equal(await waiting.getByText(/Selected model:/).count(), 0);
+              assert.equal(await worker.locator(".session-type").innerText(), "Research");
+              assert.equal(await waiting.locator(".session-type").innerText(), "Build");
+              await shot(page, `${tag}-selected-model`);
+              await worker.getByRole("button", { name: `Task details: ${FIRST.title}`, exact: true }).click();
+              await page.locator("#detail[open]").getByText("gpt-fixture-1", { exact: true }).waitFor();
+              assert.equal(await page.locator("#detail[open] .session-type").innerText(), "Research");
+              await page.locator("#detail button[aria-label='Close details']").click();
+              await go(page, "#sessions");
+              const filter = page.locator(".session-filter select");
+              const tags = page.locator(".session-results .session-heading .session-type");
+              await filter.waitFor();
+              assert.deepEqual(await tags.allInnerTexts(), labels);
+              await shot(page, `${tag}-session-types`);
+              assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+              for (const [value, label] of [["design", "Design"], ["unknown", "Unclassified"]]) {
+                await filter.selectOption(value);
+                assert.deepEqual(await tags.allInnerTexts(), [label]);
+              }
+              await go(page, "#sessions/fixture-6");
+              assert.deepEqual(await tags.allInnerTexts(), ["Orchestrator"]);
+              await page.getByRole("link", { name: "All sessions", exact: true }).click();
+              await filter.waitFor();
+              assert.deepEqual(await tags.allInnerTexts(), labels);
+              await go(page, "#workspace");
+              const active = page.locator("#workspace-v18 .session-link .session-type");
+              await active.first().waitFor();
+              assert.deepEqual(await active.allInnerTexts(), labels.slice(0, 5));
+              await shot(page, `${tag}-workspace-types`);
+            });
+          }
+
           await check(`${label}: no JavaScript errors or external requests`, async () => {
             assert.deepEqual(issues, []);
           });

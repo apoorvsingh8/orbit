@@ -384,7 +384,8 @@ def parse(argv, default_install):
     discovery.add_argument("--discover", dest="standalone", action="store_false", default=None, help="Rejoin automatic discovery")
     discovery.add_argument("--standalone", action="store_true", default=None, help="Keep this workspace out of automatic discovery")
     discovery.add_argument("--project-hub", type=Path, help="Also list this project in an existing workspace")
-    parser.add_argument("--team-route", action="append", default=[], metavar="PLAN=MODEL")
+    parser.add_argument("--team-route", action="append", default=[], metavar="[ROLE@]PLAN=MODEL",
+                        help="Repeat for each base plan and optional role override, e.g. build@codex=MODEL")
     parser.add_argument("--team-turns", type=int)
     parser.add_argument("--claude-credits-off", action="store_true")
     parser.add_argument("--preferred-worker", choices=sorted(PLAN_IDS - {"none"}))

@@ -27,6 +27,8 @@ SPECIALTIES = {
 
 
 def role_for(task, brief):
+    if task.get("role") in SPECIALTIES:
+        return task["role"]
     for source in [*task.get("capabilities", []), task["title"], task["id"], brief]:
         matches = [(m.start(), role) for role, (words, _) in SPECIALTIES.items()
                    if (m := re.search(r"\b(" + words + r")\b", source.lower().replace("_", " ")))]
@@ -40,6 +42,8 @@ def arguments(commands):
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--track", nargs="?", const="current", metavar="PROVIDER=ID",
                        help="Record the coordinating chat reference without messages")
+    group.add_argument("--models", action="store_true", help="List local model inventory and approved routes")
+    group.add_argument("--recommend", action="store_true", help="Recommend approved models for task briefs without dispatch")
     group.add_argument("--auto", action="store_true", help="Schedule and follow work authorized during setup")
     group.add_argument("--status", action="store_true", help="Show workspace permission and worker progress")
     group.add_argument("--disable", action="store_true", help="Revoke future automatic batches")
@@ -84,8 +88,9 @@ def session_id(task):
 
 def activity(root, state):
     rows = {row["id"]: row for row in sessions.handle(root, "sessions.list", {})["items"]}
-    return {task: {"session": row["id"], "provider": row["provider"], "runtime": row["status"],
-                   "role": row["turns"][0]["id"].removeprefix("role-"),
+    return {task: {"session": row["id"], "provider": row["provider"], "model": row["model"],
+                   "runtime": row["status"],
+                   "role": row.get("session_type"),
                    "turn": row["turns"][-1]["status"], "freshness": row["freshness"]}
             for task in state["tasks"] if (row := rows.get(session_id(task))) and row["managed"]
             and row["worker"] == row["id"]}
@@ -116,6 +121,24 @@ def select(state, existing, keys, capacity=None):
     return selected, skipped
 
 
+def _route(routes, role, ordinal):
+    """Apply a pinned route first, then balance same-role peers in the current ready wave."""
+    for provider in ("codex", "claude"):
+        key = f"{role}@{provider}"
+        if key in routes:
+            return provider, routes[key], f"Explicit {role} override for {provider}."
+    providers = ["codex", "claude"] if role == "build" else ["claude", "codex"]
+    defaults = [p for p in providers if p in routes]
+    provider = defaults[ordinal % len(defaults)]
+    if len(defaults) == 1:
+        reason = f"Only configured plan for {role}."
+    elif ordinal:
+        reason = f"Balance parallel {role} tasks across both defaults."
+    else:
+        reason = f"Default routing preference for {role}."
+    return provider, routes[provider], reason
+
+
 def preview(root, request):
     require(isinstance(request, dict) and set(request) in ({"routes", "tasks"}, {"routes", "tasks", "roles"}), "Provide routes and tasks")
     routes, tasks = request["routes"], request["tasks"]
@@ -128,7 +151,6 @@ def preview(root, request):
         identifier(key)
         require(isinstance(brief, str) and brief.strip() and len(brief.encode()) <= 12000 and "\0" not in brief,
                 "Each task needs a non-empty brief up to 12000 bytes")
-    providers = sorted(routes)
     store = Store(root)
     state, _ = store.transact()
     authority = governance._read(root)
@@ -136,22 +158,46 @@ def preview(root, request):
     existing = activity(root, state)
     budget = remaining(root, authority)
     selected, skipped = select(state, existing, tasks, budget if authority["policy"]["revision"] else None)
-    jobs = []
-    for key in selected:
+    jobs, recommendations, counts = [], [], {}
+    for key in [*selected, *sorted(skipped)]:
         task = state["tasks"][key]
         brief = tasks[key]
         sid = session_id(key)
-        provider = providers[len(jobs) % len(providers)]
         role = roles.get(key) or role_for(task, brief)
+        ordinal = counts.get(role, 0) if key in selected else 0
+        provider, model, reason = _route(routes, role, ordinal)
+        recommendations.append({"task": key, "role": role, "provider": provider, "model": model,
+                                "reason": reason, "selected": key in selected})
+        if key not in selected:
+            continue
+        counts[role] = ordinal + 1
         instruction = f"Role: {role}. {SPECIALTIES[role][1]} Follow the requested output format.\n{brief}"
         require(len(instruction.encode()) <= 12000, "Shorten the brief to leave room for role instructions")
         jobs.append({"id": sid, "task": key, "scopes": task["scopes"], "instruction": instruction,
                      "role": role, "turn_id": "role-" + role,
-                     "worker": sid, "provider": provider + "-subscription", "model": routes[provider],
+                     "worker": sid, "provider": provider + "-subscription", "model": model,
                      "estimate": ESTIMATE})
     plan = {"workspace": authority["workspace"], "project": state["project"]["id"], "jobs": jobs,
             "policy_revision": authority["policy"]["revision"], "config": config}
-    return {**plan, "remaining": budget, "digest": spec_digest(plan), "skipped": skipped, "parallel": len(jobs) > 1}
+    return {**plan, "remaining": budget, "digest": spec_digest(plan), "skipped": skipped,
+            "parallel": len(jobs) > 1, "recommendations": recommendations}
+
+
+def _authorized_request(root, request):
+    require(isinstance(request, dict) and set(request) in ({"tasks"}, {"tasks", "roles"}),
+            "Supply task briefs and optional roles only")
+    permission = team_policy.status(root)
+    require(permission["enabled"], "Choose automatic workers during setup before using approved routes")
+    return {**request, "routes": permission["routes"]}
+
+
+def recommend(root, request):
+    plan = preview(root, _authorized_request(root, request))
+    return {key: plan[key] for key in ("recommendations", "remaining", "digest", "skipped")}
+
+
+def _assignments(plan):
+    return [{k: job[k] for k in ("task", "id", "provider", "model", "role")} for job in plan["jobs"]]
 
 
 def remaining(root, authority):
@@ -204,7 +250,8 @@ def launch(root, request, digest, automatic=False):
                                                               "expires": expires})
             result = sessions.handle(root, "sessions.start", {**body, "grant_id": body["id"]})
             started.append(result["id"])
-        return {"sessions": started, "skipped": plan["skipped"], "monitor": "team --watch " + " ".join(started)}
+        return {"sessions": started, "skipped": plan["skipped"], "assignments": _assignments(plan),
+                "monitor": "team --watch " + " ".join(started)}
 
 
 def watch(root, ids, results=False, timeout=150):
@@ -230,11 +277,7 @@ def watch(root, ids, results=False, timeout=150):
 
 
 def automatic(root, request, results=False):
-    require(isinstance(request, dict) and set(request) in ({"tasks"}, {"tasks", "roles"}),
-            "Automatic runs accept task briefs and optional roles only")
-    permission = team_policy.status(root)
-    require(permission["enabled"], "Choose automatic workers during setup before using --auto")
-    request = {**request, "routes": permission["routes"]}
+    request = _authorized_request(root, request)
     batches = []
     while True:
         plan = preview(root, request)
@@ -243,7 +286,7 @@ def automatic(root, request, results=False):
                 raise ValueError("Insufficient workspace capacity for another turn")
             break
         batch = launch(root, request, plan["digest"], automatic=True)
-        batch["assignments"] = [{k: job[k] for k in ("task", "id", "provider", "role")} for job in plan["jobs"]]
+        batch["assignments"] = _assignments(plan)
         print(json.dumps(batch["assignments"]), file=sys.stderr, flush=True)
         batch["outcome"] = watch(root, batch["sessions"], results)
         batches.append(batch)
@@ -270,6 +313,11 @@ def run(args):
             provider, _, reference = args.track.partition("=")
         return sessions.track_chat(args.root, provider, reference)
     from . import team_queue
+    if args.models:
+        from . import model_inventory
+        return model_inventory.inventory(args.root)
+    if args.recommend:
+        return recommend(args.root, team_queue.read_json())
     if team_queue.handles(args):
         return team_queue.run(args)
     require(sys.platform == "darwin", "Native team sessions require macOS")

@@ -3,7 +3,7 @@
 
 Uses two included-subscription turns (no API keys or credits) inside a disposable temp workspace and a fresh temp toolkit install.
 
-    ORBIT_BACKLOG_SMOKE=verified python3 -B tests/live_backlog_smoke.py --provider codex [--timeout 300]
+    ORBIT_BACKLOG_SMOKE=verified python3 -B tests/live_backlog_smoke.py --provider codex [--codex-test-model EXACT_ID]
 
 Sequence: fresh setup -> installed provider skill mentions backlog -> backlog plan (t1; t2 depends on t1)
 -> status (nothing started) -> ONE backlog start -> t1 dispatches, t2 must not -> t1 candidate verified
@@ -62,9 +62,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--timeout", type=float, default=300, help="Seconds to wait for each worker")
     parser.add_argument("--provider", choices=MODELS, default="claude")
+    parser.add_argument("--codex-test-model", help="Opt into a distinct listed Codex model for t2's test role")
     args = parser.parse_args()
     provider = args.provider
     model = MODELS[provider]
+    routes = {provider: model}
+    roles = {"t1": "build", "t2": "build"}
+    if args.codex_test_model is not None:
+        if (provider != "codex" or args.codex_test_model == model
+                or not re.fullmatch(r"gpt-[a-z0-9.-]{1,145}", args.codex_test_model)):
+            parser.error("Use --provider codex and a distinct exact GPT model ID")
+        routes["test@codex"] = args.codex_test_model
+        roles["t2"] = "test"
     if sys.platform != "darwin" or os.getenv("ORBIT_BACKLOG_SMOKE") != "verified":
         sys.exit("Refusing to run. macOS only; set ORBIT_BACKLOG_SMOKE=verified to confirm included quota "
                  "and no available credits for the selected provider.")
@@ -120,6 +129,15 @@ def main():
             check(watched["completed"], task_id + " session is unfinished")
             check([(r["id"], r["provider"]) for r in watched["sessions"]] == [(sid, provider + "-subscription")],
                   "unexpected provider for " + task_id)
+            session = watched["sessions"][0]
+            role = roles[task_id]
+            expected = routes.get(f"{role}@{provider}", model)
+            check(session["model"] == expected and [t["id"] for t in session["turns"]] == ["role-" + role],
+                  "unexpected session model or role for " + task_id)
+            observed = session["turns"][0].get("observed_model")
+            check(observed in (None, expected), "unexpected observed model for " + task_id)
+            report.setdefault("session_routes", {})[task_id] = {"role": role, "configured": expected,
+                                                              "observed_model": observed}
             text = watched["candidates"][sid].strip().strip("`").strip().rstrip(".")
             check(text == ANSWERS[task_id], f"wrong or malformed candidate for {task_id} ({len(text)} chars)")
             return sid
@@ -138,13 +156,19 @@ def main():
         enabled = False
         try:
             run(SOURCE / "setup.py", "--workspace", workspace, "--install-dir", install, "--standalone",
-                "--plans", provider, "--team-route", provider + "=" + model, "--team-turns", "2",
+                "--plans", provider, "--team-turns", "2",
+                *(part for key, value in routes.items() for part in ("--team-route", key + "=" + value)),
                 *(["--claude-credits-off"] if provider == "claude" else []), "--no-browser", "--no-launch")
             enabled = True
             mark("setup")
             auth = cli("team", "--status")["authorization"]
-            check(auth.get("enabled") and auth["routes"] == {provider: model},
-                  f"Only the {model} route may be enabled")
+            check(auth.get("enabled") and auth["routes"] == routes, "unexpected authorized routes")
+            if args.codex_test_model:
+                catalog = cli("team", "--models")
+                check(catalog["authorized"] and catalog["routes"] == routes and
+                      set(routes.values()) <= set(catalog["providers"]["codex"]["observed"]),
+                      "both exact Codex IDs must be listed and authorized before starting")
+                report["checks"]["both_codex_models_listed_and_authorized"] = True
 
             skill = workspace / (".agents" if provider == "codex" else ".claude") / "skills/project-orchestrator/SKILL.md"
             check(skill.is_file() and not skill.is_symlink()
@@ -154,7 +178,7 @@ def main():
 
             cli("agent", "register", "coordinator", "--provider", provider, "--capability", "general",
                 "--session-ref", "smoke-coordinator", "--scope", ".")
-            plan = {"tasks": [{"id": tid, "title": "Arithmetic " + tid, "brief": brief, "role": "build",
+            plan = {"tasks": [{"id": tid, "title": "Arithmetic " + tid, "brief": brief, "role": roles[tid],
                                "scopes": [tid + ".txt"], "dependencies": deps, "milestone": "m1",
                                "acceptance": "Candidate equals " + ("the integer answer")}
                               for tid, brief, _, deps in TASKS]}

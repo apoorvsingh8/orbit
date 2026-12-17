@@ -614,8 +614,11 @@ function renderV17Sessions(state, page) {
     if (!sessions.available) return [];
     const card = consoleCard("Session activity");
     card.append(pageLink("Open Sessions", "#sessions"),
-      consoleRows(sessions.items, "No project sessions recorded.", (row) =>
-        consoleRecord(row.id, [v17Label(row.provider), row.worker].filter(Boolean).join(" · "), v17Label(row.status))));
+      consoleRows(sessions.items, "No project sessions recorded.", (row) => {
+        const entry = consoleRecord(row.id, [v17Label(row.provider), row.worker].filter(Boolean).join(" · "), v17Label(row.status));
+        entry.append(sessionTypeBadge(row.session_type));
+        return entry;
+      }));
     return [card];
   }
   const work = consoleCard("Project work");
@@ -625,6 +628,7 @@ function renderV17Sessions(state, page) {
     const row = element("div", null, "console-record");
     const worker = byTask.get(task.id);
     row.append(taskButton(task), badge(taskStatus(task)));
+    appendTaskType(row, task, worker);
     if (worker) row.append(pageLink("View worker", "#sessions/" + encodeURIComponent(worker.id), "secondary-link"));
     else if (task.agent) row.append(element("span", task.agent, "subtle"));
     const evidence = list(task.evidence).length;
@@ -643,9 +647,36 @@ function renderV17Sessions(state, page) {
   const target = consoleRoutePart(1);
   const entries = target ? sessions.items.filter(({id}) => id === target) :
     [...sessions.items].sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
-  if (target) card.append(pageLink("All sessions", "#sessions"));
-  card.append(consoleRows(entries, target ? "This session is unavailable in this workspace." : "No sessions recorded in this workspace.",
-    (row) => renderV17SessionRow(state, row)));
+  const client = v17Client(state);
+  const results = element("div", null, "session-results");
+  const renderEntries = () => {
+    const filter = !target && client.sessionType;
+    const visible = filter ? entries.filter(({session_type}) =>
+      (sessionTypes.has(session_type) ? session_type : "unknown") === filter) : entries;
+    const empty = target ? "This session is unavailable in this workspace."
+      : filter ? "No sessions match this type." : "No sessions recorded in this workspace.";
+    results.replaceChildren(consoleRows(visible, empty, (row) => renderV17SessionRow(state, row)));
+  };
+  if (target) {
+    const all = pageLink("All sessions", "#sessions");
+    all.addEventListener("click", () => { client.sessionType = ""; });
+    card.append(all);
+  } else if (entries.length || client.sessionType) {
+    const label = element("label", "Session type", "session-filter");
+    const select = element("select");
+    for (const [value, name] of [["", "All types"], ...sessionTypes, ["unknown", "Unclassified"]]) {
+      select.append(new Option(name, value));
+    }
+    select.value = client.sessionType || "";
+    select.addEventListener("change", () => {
+      client.sessionType = select.value;
+      renderEntries();
+    });
+    label.append(select);
+    card.append(label);
+  }
+  renderEntries();
+  card.append(results);
   card.append(disclosed("Adopt a session reference", consoleForm(state, "sessions.adopt", "Adopt reference", [
     {id: "id", label: "Project session ID", maxLength: 80},
     {id: "provider", label: "Observed provider", options: v17SessionProviders, value: "codex-subscription"},
@@ -664,11 +695,10 @@ function renderV17SessionRow(state, row) {
   const team = row.managed && row.worker === row.id && /^team-.+-[a-f0-9]{10}$/.test(row.id);
   const task = row.task_id && list(snapshot?.tasks).find(item => item.id === row.task_id);
   const title = task?.title || (team ? row.id.slice(5, -11) : row.id);
-  header.append(element("h2", title), badge(row.status, v17Label(row.status) || "Unknown"));
+  header.classList.add("session-heading");
+  header.append(element("h2", title), sessionTypeBadge(row.session_type), badge(row.status, v17Label(row.status) || "Unknown"));
   if (!row.managed) header.append(badge("current", "Chat reference"));
   if (task) header.append(action("Task details", button => openDetail("task", task.id, button)), badge(taskStatus(task)));
-  const role = team && row.turns?.[0]?.id?.match(/^role-([a-z]+)$/);
-  if (role) header.append(badge("current", v17Label(role[1])));
   if (latest) header.append(badge(latest.status,
     latest.status === "completed" ? "Result ready" : v17Label(latest.status)));
   card.append(header, consoleFields(row, [["provider", "Provider"], ["model", "Model"], ["worker", "Worker"],

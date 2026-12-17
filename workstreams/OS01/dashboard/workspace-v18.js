@@ -240,7 +240,8 @@ function renderAgentWorkspace(state, page) {
   if (!firstUse) renderWorkspaceAttention(state, attention, list(view.items));
   const source = narrowed ? client.rows : client.rows || view;
   const visible = workspacePriorityRows(list(source?.items));
-  const rowKey = JSON.stringify([visible, client.selected, client.loading, client.error, source?.next_offset, client.offset, writeToken(state) !== ""]);
+  const types = new Map(sessionRows.map((session) => [session.id, session.session_type]));
+  const rowKey = JSON.stringify([visible, [...types], client.selected, client.loading, client.error, source?.next_offset, client.offset, writeToken(state) !== ""]);
   if (rows.key !== rowKey) {
     rows.key = rowKey;
     const listStatus = element("p", client.loading ? "Searching…" : client.error || (visible.length ? "" : "No matching threads."), "subtle");
@@ -258,7 +259,9 @@ function renderAgentWorkspace(state, page) {
       const body = element("div", null, "workspace-thread-text");
       const meta = element("div", null, "workspace-thread-meta");
       const needsInput = workspaceNeedsInput(row);
-      meta.append(element("span", v17Label(row.kind), "subtle"),
+      if (row.kind === "session") meta.append(sessionTypeBadge(types.get(row.source_id) || row.session_type));
+      else meta.append(element("span", v17Label(row.kind), "subtle"));
+      meta.append(
         badge(needsInput ? "needs_input" : row.status, needsInput ? "Needs input" : v17Label(row.status)));
       if (row.pinned) meta.append(badge("pinned", "Pinned"));
       if (row.snoozed_until) meta.append(badge("snoozed", "Snoozed"));
@@ -487,8 +490,8 @@ function renderWorkspaceOverview(state, overview, {name, tasks, sessions, sessio
   const summary = active ? workspaceRunSummary(active, wake) : null;
   const mayWrite = Boolean(writeToken(state));
   const busy = Boolean(state.pending || state.retry || state.hold);
-  const key = JSON.stringify([name, tasks, sessions?.available, sessionRows.map((r) => [r.id, r.status]), projectDirectory,
-    active && [active.id, goalLabel, active.status, active.attention, workspaceApprovalExpiry(active), runTasks.map((t) => [t.id, t.title, t.agent, t.status, t.dependencies, t.ready, t.completed_at, t.finished_at])],
+  const key = JSON.stringify([name, tasks, sessions?.available, sessionRows.map((r) => [r.id, r.status, r.session_type, r.task_id, r.provider]), projectDirectory,
+    active && [active.id, goalLabel, active.status, active.attention, workspaceApprovalExpiry(active), runTasks.map((t) => [t.id, t.title, t.agent, t.status, t.dependencies, t.ready, t.completed_at, t.finished_at, t.role, t.session_type])],
     inputRows, runNeeds, allowed, mayWrite, busy, wakeView, queueView]);
   if (overview.signature === key) return;
   overview.signature = key;
@@ -529,6 +532,7 @@ function renderWorkspaceOverview(state, overview, {name, tasks, sessions, sessio
   const taskRow = (task, note, tone) => {
     const row = element("div", null, "project-task");
     row.append(taskEntry(task));
+    appendTaskType(row, task);
     if (note) row.append(element("span", note, "subtle project-task-note"));
     if (tone) row.append(badge(tone.key, tone.label));
     return row;
@@ -585,15 +589,20 @@ function renderWorkspaceOverview(state, overview, {name, tasks, sessions, sessio
         assigned ? {key: task.stale ? "stale" : "assigned", label: task.stale ? "Stale" : "Assigned"} : {key: "running", label: "Running"}));
     }
     for (const session of liveSessions.slice(0, 5)) {
-      const label = [session.task, session.provider].filter((part) => typeof part === "string" && part).join(" · ") || session.id;
-      running.append(pageLink(`Session · ${label}`, `#sessions/${encodeURIComponent(session.id)}`, "secondary-link"));
+      const label = [session.task_id || session.task || session.id, session.provider].filter(Boolean).join(" · ");
+      const link = pageLink(label, `#sessions/${encodeURIComponent(session.id)}`, "secondary-link session-link");
+      link.prepend(sessionTypeBadge(session.session_type));
+      running.append(link);
     }
     if (queueView) {
       const queue = element("div", null, "project-queue");
       queue.setAttribute("aria-label", "Worker queue");
       queue.append(element("p", queueView.text, "subtle"));
       for (const worker of queueView.workers) {
-        queue.append(pageLink(`${worker.task} · ${worker.session}`, `#sessions/${encodeURIComponent(worker.session)}`, "secondary-link"));
+        if (liveSessions.slice(0, 5).some((row) => row.id === worker.session)) continue;
+        const link = pageLink(`${worker.task} · ${worker.session}`, `#sessions/${encodeURIComponent(worker.session)}`, "secondary-link session-link");
+        link.prepend(sessionTypeBadge(sessionRows.find((row) => row.id === worker.session)?.session_type || worker.session_type));
+        queue.append(link);
       }
       running.append(queue);
     }
@@ -798,6 +807,7 @@ function renderWorkspaceThread(state, pane, id, details, row, session) {
   const meta = element("div", null, "workspace-actions");
   meta.append(badge(row.status, v17Label(row.status) || "Unknown"), element("span",
     [v17Label(row.kind), providerLabel(row.provider) || v17Label(row.provider), v17Label(row.freshness)].filter(Boolean).join(" · "), "subtle"));
+  if (row.kind === "session") meta.prepend(sessionTypeBadge(session?.session_type || row.session_type));
   pane.append(meta);
   if (row.activity_at) pane.append(element("p", `Activity ${at(row.activity_at)}`, "subtle"));
   if (loading) {

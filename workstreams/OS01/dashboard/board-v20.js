@@ -56,7 +56,7 @@ function taskBoardState(task) {
 }
 
 function taskBoardText(task) {
-  return [task.id, task.title, task.agent, task.milestone, task.role, task.queue_session]
+  return [task.id, task.title, task.agent, task.milestone, task.role, task.session_type, task.queue_session, task.queue_provider, task.queue_model]
     .map((value) => value == null ? "" : String(value).toLowerCase()).join("\n");
 }
 
@@ -97,10 +97,12 @@ function taskBoardCard(item) {
   card.append(head);
   if (task.title && task.title !== task.id) card.append(element("p", task.id, "subtle board-id"));
   card.append(element("p", state.note, "subtle board-note"));
-  const meta = [["Milestone", task.milestone], ["Role", task.role], [task.queue_session ? "Worker session" : "Agent", task.queue_session || task.agent]]
+  const meta = [["Milestone", task.milestone], [task.queue_session ? "Worker session" : "Agent", task.queue_session || task.agent],
+    ["Provider", task.queue_provider], ["Selected model", task.queue_model]]
     .filter(([, value]) => value);
-  if (meta.length) {
-    const chips = element("p", null, "board-meta");
+  const chips = element("p", null, "board-meta");
+  appendTaskType(chips, task);
+  if (meta.length || chips.childElementCount) {
     for (const [name, value] of meta) chips.append(element("span", `${name}: ${value}`, "board-chip"));
     card.append(chips);
   }

@@ -66,6 +66,8 @@ def _public(row, observations=None):
     visible = {key: row[key] for key in ("id", "provider", "model", "worker", "status", "updated_at", "source")}
     visible["observed_at"] = row.get("heartbeat")
     if row["source"] == "adopted":
+        if row.get("session_type") == "orchestrator":
+            visible["session_type"] = "orchestrator"
         visible.update(managed=False, freshness="unknown", capabilities=["observe"], host_status="unknown",
                        host_attention=None)
         if observations is not None:
@@ -278,11 +280,16 @@ def _adopt(root, payload, *, reuse=False):
                 existing = _load(folder, required=False)
                 if (existing and existing["source"] == "adopted" and existing["provider"] == payload["provider"]
                         and existing["reference"] == reference):
+                    if existing.get("session_type") != "orchestrator":
+                        existing.update(session_type="orchestrator", updated_at=utc_now())
+                        _save(folder, existing)
                     return _public(existing)
         require(not path.exists(), "Session ID is already in use")
         path.mkdir(mode=0o700)
         row = {"schema_version": 1, "id": payload["id"], "provider": payload["provider"], "source": "adopted",
                "reference": reference, "model": None, "worker": None, "status": "observation_only", "updated_at": utc_now()}
+        if reuse:  # Explicit team --track only. Ordinary adoption carries no role.
+            row["session_type"] = "orchestrator"
         _save(path, row)
     return _public(row)
 
@@ -313,6 +320,30 @@ def _reconcile(root, path):
         return _public(row)
 
 
+def worker_type(record, task_id):
+    """Match the initial team assignment, never a later turn, prompt, title or planned role."""
+    from .team import SPECIALTIES, session_id
+    sid = session_id(task_id)
+    turns = record.get("turns")
+    if (record.get("source") != "native_worker" or record.get("id") != sid or record.get("worker") != sid
+            or not isinstance(turns, list) or not turns or not isinstance(turns[0], dict)):
+        return None
+    return next((role for role in SPECIALTIES if turns[0].get("id") == "role-" + role), None)
+
+
+def _link_team(root, items):
+    from .team import session_id
+    managed = [item for item in items if item["managed"] and item["worker"] == item["id"]
+               and item["id"].startswith("team-")]
+    if managed:
+        by_session = {session_id(key): key for key in Store(root).replay()[1]["tasks"]}
+        for item in managed:
+            if key := by_session.get(item["id"]):
+                item["task_id"] = key
+                if role := worker_type(item, key):
+                    item["session_type"] = role
+
+
 def handle(root, action, payload):
     require(isinstance(payload, dict), "Session payload must be an object")
     root = Store(root).root
@@ -324,12 +355,7 @@ def handle(root, action, payload):
                 and (row := _load(path, required=False))] if parent.exists() else []
         observations = _observations(root) if any(row["source"] == "adopted" for row in rows) else None
         items = [_public(row, observations) for row in rows]
-        if any(item["managed"] and item["id"].startswith("team-") for item in items):
-            from .team import session_id
-            by_session = {session_id(key): key for key in Store(root).replay()[1]["tasks"]}
-            for item in items:
-                if item["managed"] and item["worker"] == item["id"] and item["id"] in by_session:
-                    item["task_id"] = by_session[item["id"]]
+        _link_team(root, items)
         return {"items": items}
     if action == "sessions.adopt":
         return _adopt(root, payload)
@@ -363,7 +389,9 @@ def handle(root, action, payload):
             if row["status"] not in TERMINAL:
                 row.update(cancel=True, status="cancelling", updated_at=utc_now())
                 _save(path, row)
-    return _public(row, _observations(root) if row["source"] == "adopted" else None)
+    item = _public(row, _observations(root) if row["source"] == "adopted" else None)
+    _link_team(root, [item])
+    return item
 
 
 def _observations(root):

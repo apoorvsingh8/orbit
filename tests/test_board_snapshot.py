@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from project_os import backlog, commands, console_events, dashboard
+from project_os import backlog, commands, console_events, dashboard, team
 from project_os.store import Store
 
 
@@ -52,6 +52,31 @@ class BoardSnapshotTests(unittest.TestCase):
         for key in ("milestone", "role", "acceptance", "queue_state", "queue_paused", "queue_session"):
             self.assertNotIn(key, rows["t3"])
         self.assertNotIn("SECRET", json.dumps(rows))
+
+    def test_selected_route_requires_matching_native_worker_and_task(self):
+        root, store = self.project("routing", build={}, other={})
+        session = team.session_id("build")
+        self.queue(store, {"items": [
+            {"id": task, "state": "dispatched", "session": session, "model": "SECRET"}
+            for task in ("build", "other")]})
+        path = store.directory / "service" / "sessions" / session / "state.json"
+        path.parent.mkdir(parents=True)
+        record = {"id": session, "worker": session, "source": "native_worker", "provider": "codex-subscription",
+                  "model": "gpt-test-1", "reference": "SECRET", "turns": [{"instruction": "SECRET"}]}
+        path.write_text(json.dumps(record))
+        rows = self.rows(root)
+        self.assertEqual(rows["build"]["queue_provider"], "codex-subscription")
+        self.assertEqual(rows["build"]["queue_model"], "gpt-test-1")
+        self.assertNotIn("queue_model", rows["other"])
+        self.assertNotIn("SECRET", json.dumps(rows))
+        for changes in ({"source": "adopted"}, {"worker": "other"}, {"id": "other"},
+                        {"provider": "other"}, {"model": "SECRET BRIEF"}, {"model": None}):
+            path.write_text(json.dumps({**record, **changes}))
+            row = self.rows(root)["build"]
+            self.assertNotIn("queue_model", row)
+            self.assertNotIn("queue_provider", row)
+        path.write_text("{")
+        self.assertNotIn("queue_model", self.rows(root)["build"])
 
     def test_planned_milestone_and_multiline_acceptance_keep_private_briefs_out(self):
         root, _ = self.project("planned")

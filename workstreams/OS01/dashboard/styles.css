@@ -733,3 +733,16 @@ button[aria-disabled="true"] { opacity: .7; cursor: wait; }
   .project-summary .project-task { padding:8px 10px; }
   .project-summary .project-task-link { width:100%; }
 }
+
+/* Session type is separate from runtime and task status. */
+.session-heading.work-detail-heading { justify-content: flex-start; gap: 6px 8px; }
+.session-heading h2 { margin-right: auto; }
+.pill.session-type {
+  color: var(--authored); background: var(--authored-tint); border: 1px solid var(--authored-line);
+  line-height: 1.4; min-height: 24px; padding: 2px 8px; font-weight: 650; text-decoration: none;
+}
+.session-type[data-type="unknown"] { background: var(--elevated); color: var(--muted); border-color: var(--line-strong); }
+.board-meta { align-items: center; }
+.session-link { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: 100%; overflow-wrap: anywhere; }
+.session-filter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-weight: 600; }
+.session-filter select { width: auto; max-width: 100%; min-height: 40px; }

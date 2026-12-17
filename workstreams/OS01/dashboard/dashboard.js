@@ -84,6 +84,24 @@ function badge(key, label = labels[key] || text(key)) {
   return node;
 }
 
+const sessionTypes = new Map([
+  ["research", "Research"], ["build", "Build"], ["design", "Design"], ["review", "Review"],
+  ["test", "Test"], ["documentation", "Documentation"], ["orchestrator", "Orchestrator"]
+]);
+
+function sessionTypeBadge(type) {
+  const label = sessionTypes.get(type) || "Unclassified";
+  const node = element("span", label, "pill session-type");
+  node.dataset.type = sessionTypes.has(type) ? type : "unknown";
+  node.setAttribute("aria-label", `Session type: ${label}`);
+  return node;
+}
+
+function appendTaskType(container, task, session) {
+  const type = session?.session_type || task.session_type || (!session && !task.queue_session && task.role);
+  if (type || task.queue_session || session) container.append(sessionTypeBadge(type));
+}
+
 function displayState(value) {
   return typeof value === "string" && value
     ? value.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase())
@@ -537,11 +555,13 @@ function paintDetail() {
     return;
   }
   if (detail.kind === "task") {
+    appendTaskType(body, item);
     addFields(body, [["Task ID", item.id], ["Status", labels[taskStatus(item)] || taskStatus(item)],
       ["Agent", item.agent], ["Heartbeat", at(item.heartbeat_at)],
       ["Board column", taskBoardColumns.find((column) => column.id === taskBoardState(item).column)?.title],
       ["Queue", item.queue_state ? `${displayState(item.queue_state)}${item.queue_paused === true ? " · paused" : ""}` : null],
-      ["Milestone", item.milestone], ["Role", item.role], ["Worker session", item.queue_session]]);
+      ["Milestone", item.milestone], ["Worker session", item.queue_session],
+      ["Provider", item.queue_provider], ["Selected model", item.queue_model]]);
     if (item.acceptance) body.append(element("h3", "Acceptance"), element("p", String(item.acceptance)));
     addList(body, "Dependencies", list(item.dependencies).map((id) => {
       const dependency = tasks.find((task) => task.id === id);

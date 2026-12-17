@@ -92,12 +92,14 @@ test("search and status filters apply across milestone, role, session, and board
   const {taskBoardModel, taskBoardMatches} = load();
   const tasks = [
     {id: "t1", title: "Design API", status: "pending", ready: true, milestone: "Alpha", role: "architect"},
-    {id: "t2", title: "Build", status: "assigned", agent: "coder", queue_session: "sess-9", queue_state: "dispatched"},
+    {id: "t2", title: "Build", status: "assigned", agent: "coder", queue_session: "sess-9", queue_provider: "codex-subscription", queue_model: "gpt-test-1", queue_state: "dispatched"},
     {id: "t3", title: "Ship", status: "pending", queue_state: "completed"}
   ];
   assert.equal(taskBoardMatches(tasks[0], "alpha", "all"), true);
   assert.equal(taskBoardMatches(tasks[0], "architect", "all"), true);
   assert.equal(taskBoardMatches(tasks[1], "sess-9", "all"), true);
+  assert.equal(taskBoardMatches(tasks[1], "gpt-test-1", "all"), true);
+  assert.equal(taskBoardMatches(tasks[1], "codex-subscription", "all"), true);
   assert.equal(taskBoardMatches(tasks[0], "sess-9", "all"), false);
   assert.equal(column(taskBoardModel(tasks, "", "review"), "review").items.length, 1);
   const filtered = taskBoardModel(tasks, "", "ready");
@@ -172,4 +174,20 @@ test("overview groups queued, dispatched, paused, and review work without claimi
   for (const key of ["running", "ready"]) assert.equal(model[key].length, 0, key);
   const known = {sessionsKnown: true, liveSessions: 0, queued: false};
   assert.equal(workspaceClearMessage(model, known), "No open decisions recorded.");
+});
+
+test("session tags use recorded roles and keep unclassified workers distinct from planned roles", () => {
+  const source = dashboardSource.slice(dashboardSource.indexOf("const sessionTypes"), dashboardSource.indexOf("function displayState"));
+  const render = runInNewContext(`${source}\nappendTaskType`, {
+    element: (_, label) => ({label, dataset: {}, setAttribute() {}})
+  });
+  const labels = [];
+  const container = {append: node => labels.push(node.label)};
+  render(container, {role: "build"});
+  render(container, {role: "build", session_type: "test", queue_session: "t"});
+  render(container, {role: "build", queue_session: "t"});
+  render(container, {role: "build"}, {session_type: "orchestrator"});
+  render(container, {role: "build"}, {session_type: "unknown-role"});
+  render(container, {});
+  assert.deepEqual(labels, ["Build", "Test", "Unclassified", "Orchestrator", "Unclassified"]);
 });

@@ -91,7 +91,7 @@ QUEUE_QUIET = ("", "Waiting", "Requeued")
 SAFE_REF = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}")
 
 
-def queue_status(root):
+def queue_status(root, tasks=None):
     """Read-only, sanitized team queue summary. Never creates files and never exposes briefs or notes."""
     try:
         store = Store(root)
@@ -113,7 +113,16 @@ def queue_status(root):
                 session = item.get("session")
                 if state == "dispatched" and isinstance(session, str) and SAFE_REF.fullmatch(session) \
                         and SAFE_REF.fullmatch(str(item["id"])) and len(workers) < 20:
-                    workers.append({"task": item["id"], "session": session})
+                    worker = {"task": item["id"], "session": session}
+                    workers.append(worker)
+        if workers:
+            if tasks is None:
+                tasks = store.replay()[1]["tasks"]
+            for worker in workers:
+                if worker["task"] in tasks:
+                    route = _session_route(root, worker["task"], worker["session"])
+                    if "session_type" in route:
+                        worker["session_type"] = route["session_type"]
         paused = bool(queue.get("paused"))
         total = sum(counts.values()) - counts["steer"]
         return {"state": "paused" if paused else "active" if total else "idle", "paused": paused,
@@ -150,11 +159,41 @@ def _queue_index(root):
         return {}, False
 
 
+def _session_route(root, task_id, session_id):
+    """Read selected routing only. Listing sessions here would reconcile runtime state."""
+    from . import team, team_policy
+    from .service_store import ServiceJournal, safe_path
+    from .sessions import worker_type
+
+    if session_id != team.session_id(task_id):
+        return {}
+    try:
+        sessions = safe_path(ServiceJournal(root).path / "sessions")
+        path = safe_path(safe_path(sessions / session_id) / "state.json")
+        if not path.is_file() or path.stat().st_size > 5_000_000:
+            return {}
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if (not isinstance(record, dict) or record.get("source") != "native_worker"
+                or record.get("id") != session_id or record.get("worker") != session_id):
+            return {}
+        provider, model = record.get("provider"), record.get("model")
+        if provider not in ("codex-subscription", "claude-subscription"):
+            return {}
+        team_policy.validate({provider.removesuffix("-subscription"): model})
+        route = {"queue_provider": provider, "queue_model": model}
+        if role := worker_type(record, task_id):
+            route["session_type"] = role
+        return route
+    except (ValueError, OSError, RecursionError):
+        return {}
+
+
 def task_snapshots(state, report, root=None):
     """Monitor rows plus display fields; completed_at comes only from each completed task's own state.
 
-    Optional milestone/role/acceptance come from the ledger task; queue_* fields from this project's
-    team queue. Missing or malformed values are omitted. Briefs and notes are never exposed."""
+    Optional milestone/role/acceptance come from the ledger task. Worker links include directly
+    launched teams without inventing queue state. Briefs and notes are never exposed."""
+    from .team import session_id
     index, paused = _queue_index(root) if root is not None else ({}, False)
     rows = []
     for row in report["tasks"]:
@@ -179,6 +218,11 @@ def task_snapshots(state, report, root=None):
             item["queue_state"], item["queue_paused"] = queued[0], paused
             if queued[1]:
                 item["queue_session"] = queued[1]
+                if queued[0] in ("dispatched", "completed", "failed"):
+                    item.update(_session_route(root, row["id"], queued[1]))
+        elif root is not None and (sid := session_id(row["id"])) in state.get("agents", {}):
+            if route := _session_route(root, row["id"], sid):
+                item.update(route, queue_session=sid)
         rows.append(item)
     return rows
 
@@ -209,7 +253,7 @@ def status(root, *, federation=True):
             "releases": list(state["releases"].values()), "workstreams": rows,
             "projects": project_directory(root) if federation else [],
             "host_sync": host, "goal_wake": goal_wake_status(root),
-            "team_queue": queue_status(root), **snapshot(root, observed)}
+            "team_queue": queue_status(root, state["tasks"]), **snapshot(root, observed)}
 
 
 class LoopbackHTTPServer(ThreadingHTTPServer):

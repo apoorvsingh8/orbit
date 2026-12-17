@@ -87,7 +87,8 @@ def _normalize(store, raw):
             "Each task needs id, title and brief; allowed keys: " + ", ".join(sorted(FIELDS)))
     identifier(raw["id"])
     team_queue._brief(raw["brief"])
-    role = raw.get("role", "build")
+    title = _text(raw["title"], "title", 200, True)
+    role = raw["role"] if "role" in raw else team.role_for(raw, raw["brief"])
     require(isinstance(role, str) and role in team.SPECIALTIES, f"Task {raw['id']!r} has an unknown role")
     scopes = sorted({store.workspace_path(relative_path(s)).relative_to(store.root).as_posix()
                      for s in _strings(raw.get("scopes", []), "scopes")})
@@ -95,7 +96,7 @@ def _normalize(store, raw):
     for dep in deps:
         identifier(dep)
     require(len(set(deps)) == len(deps) and raw["id"] not in deps, f"Task {raw['id']!r} has invalid dependencies")
-    spec = {"id": raw["id"], "title": _text(raw["title"], "title", 200, True), "role": role, "scopes": scopes,
+    spec = {"id": raw["id"], "title": title, "role": role, "scopes": scopes,
             "dependencies": sorted(deps), "milestone": _text(raw.get("milestone", ""), "milestone", 120),
             "acceptance": _text(raw.get("acceptance", ""), "acceptance", 4000)}
     return {**spec, "brief": raw["brief"], "digest": _digest({**spec, "brief": raw["brief"]})}

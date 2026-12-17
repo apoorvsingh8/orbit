@@ -4,6 +4,23 @@ Orbit can run a private Codex App Server thread or a Claude Code streaming sessi
 
 The native credential guards currently require macOS. Adopted metadata references and standalone Orbit console reads use the normal foreground platform scope. Session commands use the workspace selected by the existing command router.
 
+## Session types
+
+In `sessions.list`, `sessions.show` and `sessions.status`, read the optional `session_type` alongside `model`. A team session keeps the role from its first recorded worker turn. A planned task role can appear before a session exists.
+
+| Label | Recorded value | Purpose |
+| --- | --- | --- |
+| Research | `research` | Assess evidence and identify open questions. |
+| Design | `design` | Propose interactions, states and accessibility details. |
+| Build | `build` | Produce an implementation candidate. |
+| Test | `test` | Propose independent checks and boundary cases. |
+| Review | `review` | Inspect the supplied work for defects and risks. |
+| Documentation | `documentation` | Draft instructions or reference material. |
+| Orchestrator | `orchestrator` | Coordinate work from the chat registered with `team --track`. |
+| Unclassified | Missing or unknown | No confirmed session type is available. |
+
+A generic adopted reference can remain Unclassified. Never assign a type from a session name, ID prefix or provider. Show **model unknown** when the session has no selected model. The selected model identifies the configured route. Check a turn’s `observed_model` separately for provider evidence. A type or model tag alone proves neither execution nor task acceptance.
+
 ## Approve and open a session
 
 Register the chosen provider's worker with the `session-worker` capability and a workspace scope covering `sessions/SESSION_ID`. Enable subscription use in this workspace. For Claude, attest its actual Usage credits-off setting. For Codex, the broker checks fresh personal ChatGPT plan metadata, included quota and absence of reported credits before each native turn. Server billing telemetry is unavailable. Exact requested IDs stay bound to the grant. The Codex client confirms the configured model and rejects a reported reroute. Ordinary completion lacks a positively observed model ID. Claude requires a matching sole model in its completion metadata. [Codex App Server](https://learn.chatgpt.com/docs/app-server) [Claude Code CLI](https://code.claude.com/docs/en/cli-reference)

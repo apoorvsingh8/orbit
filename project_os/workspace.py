@@ -162,6 +162,8 @@ def _session_rows(anchor, values, rows, timelines, session_links):
                    active=fresh and (host == "active" if imported else status in ACTIVE),
                    attention=(fresh and source.get("host_attention") is True) if imported else status in ATTENTION,
                    metadata_only=imported)
+        if source.get("session_type"):
+            row["session_type"] = source["session_type"]
         observation_source = source.get("observation_source")
         if imported:
             row["activity_source"] = observation_source if observation_source in OBSERVATION_SOURCES else None

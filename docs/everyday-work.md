@@ -40,7 +40,19 @@ If work is currently running, use the scope and lifecycle controls shown for tha
 
 Ask your coding agent to “split this into independent tasks, run the approved work in parallel and monitor the results.” The installed Codex and Claude Code skills coordinate the work from your current chat. That chat only orchestrates. It takes in changes, queues, starts and steers work, even small changes, and stays free for you. Workers do the implementation, integration and tests. The chat routes, monitors, triages and accepts recorded evidence. On a Mac, open **Sessions** in the local Orbit dashboard to follow each worker. They run as isolated CLI processes. Your desktop chat sidebar can stay unchanged.
 
-Orbit checks pending tasks, completed dependencies, overlapping paths, current assignments and previous worker sessions. It fills available CPU slots with ready, independent tasks within the workspace budget. You can use one approved subscription for multiple workers, or distribute tasks across both. For a mixed batch, sorted task IDs alternate between Claude and Codex. Include only routes you approve. A task assignment on its own never starts a subscription turn.
+Orbit checks pending tasks, completed dependencies, overlapping paths, current assignments and previous worker sessions. It fills available CPU slots with ready, independent tasks within the workspace budget. You can use one approved subscription for multiple workers, or distribute tasks across both. Include only routes you approve. A task assignment on its own never starts a subscription turn.
+
+### Ask which model would handle each task
+
+> Show me the approved models for the parser and its tests, explain each choice and flag anything blocked. Wait to start.
+
+Use `orbit --root PROJECT team --models` on macOS to inspect local CLI catalogs and saved routes without sending a task prompt. Distinguish observed exact IDs, aliases, configured-only models and authorized routes. A catalog entry cannot confirm account access, quota or spending eligibility. If a probe times out or returns only aliases, verify the exact ID separately. At setup, use the observed exact IDs to propose a default and a task-by-task model split, even for a single provider. For example, consider a separate build model if two suitable IDs are verified. Explain the tradeoffs using the user's constraints and available evidence. Avoid guessing quality or spend from model names. Confirm the routes and limits together as part of workspace authorization. Keep existing approved routes until the operator explicitly changes them. See [automatic worker setup](onboarding.md#automatic-workers-from-chat) for exact IDs, `--team-route build@codex=BUILD_ID` overrides and turn limits.
+
+For existing tasks, send up to 64 briefs on stdin to `orbit --root PROJECT team --recommend`, for example `{"tasks":{"api":"Draft parser changes"},"roles":{"api":"build"}}`. Omit roles for inference. Use saved authorization only. Report the role, provider, exact model, reason, selection, skipped work and remaining capacity. This preview starts nothing. Recheck before dispatch because readiness can change.
+
+A role override takes priority. With one approved plan, its default covers every other role. With both defaults, build starts on Codex. Research, design, review, test and documentation start on Claude. Other ready tasks of the same role alternate between defaults within that batch. These defaults express preferences only. If a route fails, report the blocker and review authorization before switching models.
+
+Before dispatch, a task’s role describes the planned work. A session type appears once Orbit has a matching session. Once dispatched, look for **Selected model** on the task's Kanban card or in its details. This is the route recorded for a matching worker session. A missing label means there is no confirmed selection to show. Check the session and task evidence separately to verify execution and completion.
 
 ### First use
 
@@ -109,3 +121,5 @@ Team tasks from `team --auto`, `--start-now` and `--enqueue` and approved goal r
 From the project chat run `orbit --root WORKSPACE team --track` to register a reference. Orbit uses CODEX_THREAD_ID or CLAUDE_CODE_SESSION_ID when exactly one is set. If your host does not supply it, use `team --track claude=ID` or `team --track codex=ID` with a verified session ID. Repeating the command reuses the reference. It does not import messages or start background polling.
 
 Sessions shows project tasks, evidence counts, workflows and dedicated worker turns. Select **View worker** on a linked task to inspect a session. A worker returning a candidate leaves the task open for review. Local tasks can have no worker. Host chats outside the project and work that was never recorded are not imported.
+
+Ask for a status update to see the [session type](native-sessions.md#session-types) alongside the selected model. For example, **Test · selected model MODEL_ID · candidate ready** means a worker returned checks for review. **Orchestrator · model unknown** identifies the tracked coordinating chat when its model is unavailable. **Unclassified** means Orbit has no confirmed type. Check the session state and task evidence separately.
